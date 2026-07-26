@@ -12,6 +12,9 @@ solver/out/
 *.o
 *.tmp
 
+# --- autorsky chranene clanky (jen lokalne) ---
+papers/*.pdf
+
 # --- editor / OS ---
 .DS_Store
 .claude/
