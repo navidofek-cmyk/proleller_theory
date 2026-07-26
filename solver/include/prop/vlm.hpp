@@ -13,16 +13,34 @@ namespace prop {
 //   cl(alpha) = cl_alpha*(alpha - alpha0), clamped at +-cl_max (stall)
 //   cd(cl)    = cd_min + cd_k*(cl - cl_ref)^2
 struct Airfoil {
-    double alpha0   = -4.0 * PI / 180.0; // zero-lift angle [rad] (NACA 4415 ~ -4 deg)
-    double cl_alpha = 6.28;              // lift-curve slope [1/rad] (~2 pi)
-    double cl_max   = 1.5;               // stall clamp
-    double cd_min   = 0.006;             // min profile drag
-    double cd_k     = 0.010;             // drag-polar curvature
-    double cl_ref   = 0.4;               // cl at min drag
+    // parametrický fallback (když není tabulka)
+    double alpha0   = -4.0 * PI / 180.0; // zero-lift angle [rad]
+    double cl_alpha = 6.28;              // lift-curve slope [1/rad]
+    double cl_max   = 1.5;
+    double cd_min   = 0.006;
+    double cd_k     = 0.010;
+    double cl_ref   = 0.4;
+    // reálná polára jako tabulka (alpha[rad], cl, cd); použije se, když je neprázdná
+    std::vector<double> ta, tcl, tcd;
+
+    static double interp(const std::vector<double>& x, const std::vector<double>& y, double xi) {
+        if (x.empty()) return 0.0;
+        if (xi <= x.front()) return y.front();
+        if (xi >= x.back())  return y.back();
+        for (std::size_t i = 1; i < x.size(); ++i)
+            if (xi <= x[i]) {
+                const double t = (xi - x[i-1]) / (x[i] - x[i-1]);
+                return y[i-1] + t * (y[i] - y[i-1]);
+            }
+        return y.back();
+    }
     double cl(double alpha) const {
+        if (!ta.empty()) return interp(ta, tcl, alpha);
         return std::clamp(cl_alpha * (alpha - alpha0), -cl_max, cl_max);
     }
-    double cd(double clv) const {
+    double cd(double alpha) const {                    // teď funkce ALPHA (ne cl)
+        if (!ta.empty()) return interp(ta, tcd, alpha);
+        const double clv = cl(alpha);
         return cd_min + cd_k * (clv - cl_ref) * (clv - cl_ref);
     }
 };
@@ -52,6 +70,8 @@ struct Result {
     std::vector<double> r_strip;     // mid radius per radial strip
     std::vector<double> gamma_strip; // chord-summed circulation per radial strip
     std::vector<double> dT_strip;    // thrust per radial strip
+    std::vector<double> cl_strip;    // section lift coefficient per radial strip
+    std::vector<double> alpha_strip; // section angle of attack [rad] per radial strip
 };
 
 // --- Biot-Savart: velocity induced at p by a straight vortex segment a->b, unit Gamma ---
@@ -178,6 +198,7 @@ inline Result evaluate(const Blade& bl, const Mesh& mesh, const Operating& op,
 
     const int Nr = mesh.Nr, Mc = mesh.Mc;
     std::vector<double> dtz(Nr, 0.0);                      // raw Fz per radial strip
+    std::vector<double> clp(n, 0.0), alp(n, 0.0);          // per-panel cl, alpha (diag)
     for (int i = 0; i < n; ++i) {
         const Panel& p = mesh.panels[i];
         // total local velocity at the bound midpoint = onset + induced from all panels
@@ -194,7 +215,9 @@ inline Result evaluate(const Blade& bl, const Mesh& mesh, const Operating& op,
         const double dS = p.cpanel * p.dr;                 // panel planform area
         const double cl = (q * dS > 1e-9)
                         ? std::abs(fl.rho * gamma[i] * Wmag) / (q * (bl.c(p.r) / mesh.Mc)) : 0.0;
-        const double cd = fl.use_polar ? fl.af.cd(cl) : (fl.cd0 + fl.k * cl * cl);
+        const double alpha = (Wmag > 1e-9) ? std::asin(std::clamp(dot(W, p.normal)/Wmag, -1.0, 1.0)) : 0.0;
+        clp[i] = cl; alp[i] = alpha;
+        const double cd = fl.use_polar ? fl.af.cd(alpha) : (fl.cd0 + fl.k * cl * cl);
         const Vec3 Fvis = normalized(W) * (q * dS * cd);   // drag along +W (downstream)
 
         const Vec3 F = Finv + Fvis;
@@ -227,15 +250,20 @@ inline Result evaluate(const Blade& bl, const Mesh& mesh, const Operating& op,
     // per-strip aggregation (sum over chordwise panels; first blade for the profile)
     res.r_strip.assign(Nr, 0.0);
     res.gamma_strip.assign(Nr, 0.0);
+    res.cl_strip.assign(Nr, 0.0);
+    res.alpha_strip.assign(Nr, 0.0);
     for (int i = 0; i < Nr; ++i) {
-        double gsum = 0, rr = 0;
+        double gsum = 0, rr = 0, clsum = 0, alsum = 0;
         for (int m = 0; m < Mc; ++m) {
             const int idx = (i * Mc + m);
             gsum += gamma[idx];
+            clsum += clp[idx]; alsum += alp[idx];
             rr = mesh.panels[idx].r;
         }
         res.r_strip[i] = rr;
         res.gamma_strip[i] = gsum;
+        res.cl_strip[i] = clsum;              // sum over chord (Mc==1 => section cl)
+        res.alpha_strip[i] = alsum / Mc;
     }
     return res;
 }
@@ -288,7 +316,7 @@ inline Result solve_bemt(const Blade& bl, const Operating& op, const Fluid& fl, 
         for (int it = 0; it < 200; ++it) {
             const double alpha = beta - phi;
             cl = fl.af.cl(alpha);
-            const double cd = fl.af.cd(cl);
+            const double cd = fl.af.cd(alpha);
             const double cph = std::cos(phi), sph = std::sin(phi);
             Cy = cl * cph - cd * sph;                            // thrust-wise (eq 24)
             Cx = cl * sph + cd * cph;                            // torque-wise
@@ -315,6 +343,7 @@ inline Result solve_bemt(const Blade& bl, const Operating& op, const Fluid& fl, 
         Q += q * bl.B * c * Cx * r * wq;
         res.r_strip.push_back(xi);
         res.gamma_strip.push_back(0.5 * c * W * cl);
+        res.cl_strip.push_back(cl);
     }
     res.T = T; res.Q = Q; res.P = Om * Q;
     const double n_rev = Om / (2.0 * PI), D = 2.0 * R;

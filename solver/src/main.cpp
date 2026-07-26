@@ -702,15 +702,12 @@ int run_validate() {
     }
     Operating op; op.Va = 110.0 * MPH; op.Omega = 2.0 * PI * 2400.0 / 60.0;
 
-    // Real airfoil characteristics — NACA 4415 (blade-element coupling, Mc=1)
+    // Reálná polára NACA 4415 (tabulka cl(α), cd(α) — publikovaná data, Re~0.5-1e6)
     Fluid fl;
     fl.use_polar = true;
-    fl.af.alpha0   = -4.0 * PI / 180.0;   // zero-lift angle
-    fl.af.cl_alpha = 6.28;                // ~2 pi
-    fl.af.cl_max   = 1.5;
-    fl.af.cd_min   = 0.0065;              // NACA 4415, Re ~ 1e6
-    fl.af.cd_k     = 0.010;
-    fl.af.cl_ref   = 0.5;
+    fl.af.ta  = { -8*deg, -4*deg, 0*deg, 2*deg, 4*deg, 6*deg, 8*deg, 10*deg, 12*deg, 14*deg, 16*deg };
+    fl.af.tcl = { -0.35,  0.00,  0.44,  0.66,  0.86,  1.05,  1.22,  1.36,  1.46,  1.48,  1.35 };
+    fl.af.tcd = {  0.020, 0.010, 0.0066,0.0068,0.0080,0.0098,0.0130,0.0170,0.0250,0.0400,0.0700 };
 
     const Result rv = solve_case(bl, 16, 1, op, fl, WakeConfig{});   // VLM (prescribed wake)
     const Result rb = solve_bemt(bl, op, fl);                        // BEMT (self-consistent)
@@ -741,6 +738,17 @@ int run_validate() {
     auto gmax = [](const Result& r){ double m=0; for(double g:r.gamma_strip) m=std::max(m,g); return m; };
     std::cout << "\n  cirkulace Γ(r):  max VLM = " << std::setprecision(3) << gmax(rv)
               << ",  max BEMT = " << gmax(rb) << "   (→ out/gamma_vlm.csv, gamma_bemt.csv)\n";
+
+    // cl(r) — na jakém vztlaku list běží vs. návrhové Cl=0.7 článku
+    std::cout << "\n  cl(r) BEMT vs návrhové Cl=0.7 článku:\n    r/R  ";
+    for (std::size_t i = 0; i < rb.r_strip.size(); i += std::max<std::size_t>(1, rb.r_strip.size()/8))
+        std::cout << std::setw(6) << std::setprecision(2) << rb.r_strip[i];
+    std::cout << "\n    cl   ";
+    for (std::size_t i = 0; i < rb.cl_strip.size(); i += std::max<std::size_t>(1, rb.cl_strip.size()/8))
+        std::cout << std::setw(6) << std::setprecision(2) << rb.cl_strip[i];
+    double clsum = 0; for (double c : rb.cl_strip) clsum += c;
+    std::cout << "\n    průměr cl = " << std::setprecision(3) << clsum/rb.cl_strip.size()
+              << "   (článek navrhoval na 0.70)\n";
 
     const bool okT = std::abs(rb.T - T_ref) / T_ref < 0.15;
     const bool okE = std::abs(rb.eta - eta_ref) / eta_ref < 0.10;
@@ -904,7 +912,7 @@ int run_induced_demo() {
         const double sigma = bl.B*c/(2.0*PI*r);
         double a=0, ap=0, phi=std::atan2(Va, Om*r);
         for (int it=0; it<200; ++it) {
-            const double al = beta-phi, cl = af.cl(al), cd = af.cd(cl);
+            const double al = beta-phi, cl = af.cl(al), cd = af.cd(al);
             const double cph=std::cos(phi), sph=std::sin(phi);
             const double Cy = cl*cph - cd*sph, Cx = cl*sph + cd*cph;
             const double pt = std::atan2(Va*(1+a), Om*R*(1-ap)), s = std::max(1e-3,std::sin(pt));
@@ -924,6 +932,155 @@ int run_induced_demo() {
         std::cout << line;
     }
     std::cout << "\n  => axiální = urychlení proudu (dělá tah), tangenciální = swirl (moment).\n\n";
+    return 0;
+}
+
+// Porovnání VLM vs Adkins (BEMT) na STEJNÉM listu a STEJNÉM profilu, sweep J.
+int run_compare() {
+    // vymyšlený profil (rozumné charakteristiky)
+    Fluid fl; fl.use_polar = true;
+    fl.af.alpha0   = -2.0 * deg;   // mírné prohnutí (α0 = -2°)
+    fl.af.cl_alpha = 6.0;          // sklon vztlakové čáry ~2π
+    fl.af.cl_max   = 1.4;
+    fl.af.cd_min   = 0.008;
+    fl.af.cd_k     = 0.020;
+    fl.af.cl_ref   = 0.4;
+
+    // jednoduchý list: R=1 m, 3 listy, konst. geom. pitch P/D=1.0, tětiva c/R~0.10
+    Blade bl; bl.R = 1.0; bl.r_hub = 0.15; bl.B = 3;
+    bl.twist.smooth = false; bl.chord.smooth = false;
+    const double P = 1.0 * 2.0 * bl.R;                 // pitch/diameter = 1.0
+    for (double xi : {0.15, 0.36, 0.57, 0.78, 1.0}) {
+        const double r = xi * bl.R;
+        bl.twist.knots.push_back(xi); bl.twist.vals.push_back(std::atan(P / (2.0 * PI * r)));
+        bl.chord.knots.push_back(xi); bl.chord.vals.push_back(0.10 * (0.6 + 0.5 * std::sin(PI * xi)) * bl.R);
+    }
+    const double Om = 2.0 * PI * 30.0, D = 2.0 * bl.R, n = Om / (2.0 * PI);
+
+    std::cout << "\n=== VLM  vs  ADKINS (BEMT) — stejný list i profil, sweep J ===\n";
+    std::cout << "  profil: α0=-2°, clα=6.0, cd=0.008+0.02(cl-0.4)²\n";
+    std::cout << "  list:   R=1 m, B=3, P/D=1.0, c/R~0.10;  30 rev/s\n\n";
+    std::cout << "     J      CT_vlm   CT_bemt    η_vlm    η_bemt     Δη\n";
+    std::cout << "  " << std::string(56, '-') << "\n";
+    for (double J = 0.4; J <= 1.201; J += 0.1) {
+        Operating op; op.Va = J * n * D; op.Omega = Om;
+        const Result rv = solve_case(bl, 14, 1, op, fl, WakeConfig{});   // VLM (lifting line + polára)
+        const Result rb = solve_bemt(bl, op, fl);                        // Adkins BEMT
+        char line[160];
+        std::snprintf(line, sizeof line, "  %5.2f   %7.4f  %7.4f    %6.3f   %6.3f   %+6.3f\n",
+                      J, rv.CT, rb.CT, rv.eta, rb.eta, rv.eta - rb.eta);
+        std::cout << line;
+    }
+    std::cout << "\n  VLM = Biot-Savart úplav (globální matice) · BEMT = momentum a,a' (lokální)\n"
+                 "  stejný profil → rozdíl = jen model indukce.\n\n";
+    return 0;
+}
+
+// Cross-check: vezmi geometrii navrzenou tvym Python skriptem (Adkins/Larrabee
+// design) a analyzuj ji nasim solverem. Musi vyjit ~jejich T=2522 N, eta=0.763.
+int run_xcheck() {
+    const std::vector<double> xi_d = {0.0476,0.1071,0.1667,0.2262,0.2857,0.3452,0.4048,0.4643,0.5238,0.5833,0.6429,0.7024,0.7619,0.8214,0.8810,0.9405,1.0000};
+    const std::vector<double> c_d  = {0.0626,0.2355,0.3766,0.4435,0.4572,0.4431,0.4166,0.3856,0.3536,0.3220,0.2909,0.2601,0.2286,0.1952,0.1577,0.1106,0.0000};
+    const std::vector<double> b_d  = {81.5669,67.6159,56.3445,47.6782,41.0877,36.0309,32.0852,28.9481,26.4083,24.3178,22.5714,21.0931,19.8272,18.7320,17.7758,16.9342,16.1880};
+
+    Blade bl; bl.R = 1.05; bl.r_hub = 0.05; bl.B = 2;
+    bl.twist.smooth = false; bl.chord.smooth = false;
+    for (std::size_t i = 0; i < xi_d.size(); ++i) {
+        bl.twist.knots.push_back(xi_d[i]); bl.twist.vals.push_back(b_d[i] * deg);
+        bl.chord.knots.push_back(std::max(xi_d[i], bl.r_hub/bl.R)); bl.chord.vals.push_back(std::max(1e-4, c_d[i]));
+    }
+    Operating op; op.Va = 40.0; op.Omega = 2.0 * PI * (2100.0/60.0);
+
+    // profil odpovidajici jejich designu: cl=0.5 @ alpha=4deg (=> clalpha=7.16), cd=eps*cl~0.0075
+    Fluid fl; fl.use_polar = true;
+    fl.af.alpha0 = 0.0; fl.af.cl_alpha = 0.5/(4.0*deg); fl.af.cl_max = 2.0;
+    fl.af.cd_min = 0.0075; fl.af.cd_k = 0.0; fl.af.cl_ref = 0.0; fl.af.ta.clear();
+
+    const Result rv = solve_case(bl, 17, 1, op, fl, WakeConfig{});
+    const Result rb = solve_bemt(bl, op, fl);
+
+    const double T_py = 2522.0, eta_py = 0.763;
+    std::cout << "\n=== CROSS-CHECK — tvuj Python design -> nas solver ===\n" << std::fixed;
+    std::cout << "  V=40 m/s, P=132 kW, 2 listy, R=1.05 m, 35 ot/s, profil cl=0.5@4deg\n\n";
+    std::cout << std::setprecision(1);
+    std::cout << "                    VLM        BEMT       tvuj Python\n";
+    std::cout << "  tah T [N]      " << std::setw(8) << rv.T << "   " << std::setw(8) << rb.T
+              << "   " << std::setw(8) << T_py << "\n";
+    std::cout << std::setprecision(3);
+    std::cout << "  ucinnost eta   " << std::setw(8) << rv.eta << "   " << std::setw(8) << rb.eta
+              << "   " << std::setw(8) << eta_py << "\n";
+    std::cout << std::setprecision(1);
+    std::cout << "\n  BEMT vs Python: tah " << 100.0*(rb.T-T_py)/T_py << " %,  eta "
+              << 100.0*(rb.eta-eta_py)/eta_py << " %\n";
+
+    std::cout << "\n  cl(r) nas BEMT (design mel byt konst. 0.5):\n    r/R  ";
+    for (std::size_t i = 0; i < rb.r_strip.size(); i += std::max<std::size_t>(1, rb.r_strip.size()/8))
+        std::cout << std::setw(6) << std::setprecision(2) << rb.r_strip[i];
+    std::cout << "\n    cl   ";
+    for (std::size_t i = 0; i < rb.cl_strip.size(); i += std::max<std::size_t>(1, rb.cl_strip.size()/8))
+        std::cout << std::setw(6) << std::setprecision(2) << rb.cl_strip[i];
+    double s = 0; for (double c : rb.cl_strip) s += c;
+    std::cout << "\n    prumer cl = " << std::setprecision(3) << s/rb.cl_strip.size() << "\n\n";
+    return 0;
+}
+
+// Cross-check #2: geometrie z tveho ZUKOVSKEHO variacniho optima -> nas solver.
+// Musi vyjit ~T=1185 N, eta=0.848, cl(r)~0.7.
+int run_xcheck2() {
+    const std::vector<double> xi_z = {0.3000,0.3368,0.3737,0.4105,0.4474,0.4842,0.5211,0.5579,0.5947,0.6316,0.6684,0.7053,0.7421,0.7789,0.8158,0.8526,0.8895,0.9263,0.9632,1.0000};
+    const std::vector<double> b_z  = {46.1053,42.8392,39.9603,37.4151,35.1566,33.1446,31.3447,29.7280,28.2700,26.9500,25.7504,24.6565,23.6555,22.7367,21.8906,21.1094,20.3862,19.7148,19.0902,18.5077};
+    const std::vector<double> c_z  = {0.1639,0.1708,0.1739,0.1741,0.1722,0.1688,0.1643,0.1592,0.1536,0.1478,0.1419,0.1360,0.1302,0.1246,0.1190,0.1137,0.1086,0.1037,0.0990,0.0945};
+
+    Blade bl; bl.R = 0.9; bl.r_hub = 0.27; bl.B = 2;
+    bl.twist.smooth = false; bl.chord.smooth = false;
+    for (std::size_t i = 0; i < xi_z.size(); ++i) {
+        bl.twist.knots.push_back(xi_z[i]); bl.twist.vals.push_back(b_z[i] * deg);
+        bl.chord.knots.push_back(xi_z[i]); bl.chord.vals.push_back(c_z[i]);
+    }
+    Operating op; op.Va = 50.1; op.Omega = 2.0 * PI * (2100.0/60.0);
+
+    Fluid fl; fl.use_polar = true;                         // jejich polara NACA4415-like
+    fl.af.alpha0 = -4.3312500 * deg; fl.af.cl_alpha = 5.436; fl.af.cl_max = 2.0;
+    fl.af.cd_min = 0.023 * 0.7; fl.af.cd_k = 0.0; fl.af.cl_ref = 0.0; fl.af.ta.clear();
+
+    const Result rb = solve_bemt(bl, op, fl);
+    const Result rv = solve_case(bl, 20, 1, op, fl, WakeConfig{});
+    std::cout << std::fixed << "\n  DIAGNOSTIKA VLM — kde se sesypava cirkulace (cil: cl~0.7, alpha~6deg):\n    r/R   ";
+    for (std::size_t i = 0; i < rv.r_strip.size(); i += 2)
+        std::cout << std::setw(7) << std::setprecision(2) << rv.r_strip[i];
+    std::cout << "\n    a[d] ";
+    for (std::size_t i = 0; i < rv.alpha_strip.size(); i += 2)
+        std::cout << std::setw(7) << std::setprecision(1) << rv.alpha_strip[i]/deg;
+    std::cout << "\n    cl   ";
+    for (std::size_t i = 0; i < rv.cl_strip.size(); i += 2)
+        std::cout << std::setw(7) << std::setprecision(2) << rv.cl_strip[i];
+    std::cout << "\n    G    ";
+    for (std::size_t i = 0; i < rv.gamma_strip.size(); i += 2)
+        std::cout << std::setw(7) << std::setprecision(2) << rv.gamma_strip[i];
+    std::cout << "\n";
+    const double T_py = 1184.8, eta_py = 0.848;
+    std::cout << "\n=== CROSS-CHECK #2 — tvuj ZUKOVSKY variacni optimum -> nas solver ===\n" << std::fixed;
+    std::cout << "  V=50.1 m/s, P=70 kW, 2 listy, R=0.9 m, 35 ot/s, polara NACA4415-like\n\n";
+    std::cout << std::setprecision(1);
+    std::cout << "                    VLM        nas BEMT   tvuj Zukovsky\n";
+    std::cout << "  tah T [N]      " << std::setw(8) << rv.T << "   " << std::setw(8) << rb.T
+              << "   " << std::setw(8) << T_py << "\n";
+    std::cout << std::setprecision(3);
+    std::cout << "  ucinnost eta   " << std::setw(8) << rv.eta << "   " << std::setw(8) << rb.eta
+              << "   " << std::setw(8) << eta_py << "\n";
+    std::cout << std::setprecision(1);
+    std::cout << "\n  VLM  vs Zukovsky: tah " << 100.0*(rv.T-T_py)/T_py << " %,  eta "
+              << 100.0*(rv.eta-eta_py)/eta_py << " %\n";
+    std::cout << "  BEMT vs Zukovsky: tah " << 100.0*(rb.T-T_py)/T_py << " %,  eta "
+              << 100.0*(rb.eta-eta_py)/eta_py << " %\n";
+    std::cout << "\n  cl(r) nas BEMT (design mel byt konst. 0.7):\n    r/R  ";
+    for (std::size_t i = 0; i < rb.r_strip.size(); i += std::max<std::size_t>(1, rb.r_strip.size()/8))
+        std::cout << std::setw(6) << std::setprecision(2) << rb.r_strip[i];
+    std::cout << "\n    cl   ";
+    for (std::size_t i = 0; i < rb.cl_strip.size(); i += std::max<std::size_t>(1, rb.cl_strip.size()/8))
+        std::cout << std::setw(6) << std::setprecision(2) << rb.cl_strip[i];
+    double s = 0; for (double c : rb.cl_strip) s += c;
+    std::cout << "\n    prumer cl = " << std::setprecision(3) << s/rb.cl_strip.size() << "\n\n";
     return 0;
 }
 
@@ -975,6 +1132,9 @@ int main(int argc, char** argv) {
     if (mode == "rvalid") return run_romberg_validate();
     if (mode == "induced") return run_induced_demo();
     if (mode == "validate") return run_validate();
+    if (mode == "compare") return run_compare();
+    if (mode == "xcheck") return run_xcheck();
+    if (mode == "xcheck2") return run_xcheck2();
     if (mode == "optimize") return run_optimize(cs);
     return run_analyze(cs);
 }
