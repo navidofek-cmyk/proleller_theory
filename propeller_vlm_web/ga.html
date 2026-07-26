@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genetika — rozbor optimalizačního kódu</title>
+<style>
+  :root{
+    --ink:#0A1018; --panel:#121B29; --line:#22344A; --line-soft:#1A2839;
+    --txt:#C7D2E0; --txt-dim:#8195AD; --txt-faint:#5C6E86;
+    --cyan:#38D6D0; --cyan-deep:#1C7E86; --amber:#F6A93B; --amber-deep:#A9701C;
+    --green:#7FD98A;
+    --mono: ui-monospace,"SF Mono","JetBrains Mono","Cascadia Mono",Menlo,Consolas,monospace;
+    --sans: ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  .wrap{
+    background:
+      radial-gradient(1100px 640px at 82% -6%, #12283a 0%, rgba(18,40,58,0) 55%),
+      radial-gradient(820px 560px at 4% 106%, #131f16 0%, rgba(19,31,22,0) 60%),
+      var(--ink);
+    color:var(--txt);font-family:var(--sans);line-height:1.68;min-height:100vh;
+    padding:clamp(18px,4vw,54px);
+  }
+  .shell{max-width:840px;margin:0 auto}
+
+  .nav{display:flex;gap:8px;align-items:center;margin:0 0 40px;flex-wrap:wrap;
+    font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+  .nav .brand{color:var(--txt-dim);margin-right:auto;letter-spacing:.24em;display:flex;align-items:center;gap:9px}
+  .nav .brand b{color:var(--cyan);font-weight:400}
+  .nav a{color:var(--txt-faint);text-decoration:none;padding:7px 13px;border:1px solid var(--line-soft);
+    border-radius:8px;transition:.15s}
+  .nav a:hover{color:var(--txt);border-color:var(--cyan-deep)}
+  .nav a[aria-current=page]{color:var(--cyan);border-color:var(--cyan);background:#0d1c22}
+
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--cyan);display:flex;align-items:center;gap:12px;margin:0 0 16px}
+  .eyebrow::before{content:"";width:26px;height:1px;background:var(--cyan);opacity:.7}
+  h1{font-weight:760;letter-spacing:-.02em;text-wrap:balance;font-size:clamp(28px,5vw,50px);
+    line-height:1.04;margin:0 0 16px}
+  h1 .thin{color:var(--txt-dim);font-weight:400}
+  .lede{font-size:clamp(15px,1.6vw,18px);color:var(--txt-dim);margin:0 0 8px}
+  .lede b{color:var(--txt);font-weight:600}
+
+  h2{font-size:clamp(21px,3vw,28px);font-weight:720;letter-spacing:-.015em;margin:20px 0 6px;text-wrap:balance}
+  .kicker{font-family:var(--mono);font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--txt-faint);margin:52px 0 0}
+  h3{font-size:17px;font-weight:640;letter-spacing:-.01em;margin:28px 0 4px;color:var(--txt)}
+  p{margin:14px 0;max-width:68ch}
+  p b{color:var(--txt)}
+  em{color:var(--cyan);font-style:normal}
+  code{font-family:var(--mono);font-size:.9em;color:var(--amber);background:#0b1119;
+    padding:1px 5px;border-radius:4px;border:1px solid var(--line-soft)}
+
+  .eq{font-family:var(--mono);font-size:14px;color:var(--amber);background:#0b1119;
+    border:1px solid var(--line-soft);border-left:2px solid var(--amber-deep);border-radius:8px;
+    padding:13px 16px;margin:16px 0;overflow-x:auto;white-space:nowrap;line-height:1.8}
+  .eq .c{color:var(--txt-faint);white-space:pre}
+
+  .code{font-family:var(--mono);font-size:13px;line-height:1.62;color:var(--txt);
+    background:#0a1017;border:1px solid var(--line-soft);border-radius:12px;
+    padding:16px 18px;margin:20px 0;overflow-x:auto;white-space:pre}
+  .code .k{color:#7F9CF5}
+  .code .f{color:#38D6D0}
+  .code .n{color:#F6A93B}
+  .code .s{color:#7FD98A}
+  .code .c{color:#5C6E86}
+
+  figure{margin:26px 0;border:1px solid var(--line-soft);border-radius:14px;background:#0c1420;overflow:hidden}
+  figure svg{display:block;width:100%;height:auto;background:linear-gradient(180deg,#0e1826,#0b131e)}
+  figcaption{font-family:var(--mono);font-size:12px;color:var(--txt-faint);letter-spacing:.04em;
+    padding:12px 16px;border-top:1px solid var(--line-soft)}
+  figcaption b{color:var(--txt-dim)}
+
+  .cmp{width:100%;border-collapse:collapse;margin:20px 0;font-size:14px;
+    border:1px solid var(--line-soft);border-radius:12px;overflow:hidden}
+  .cmp th,.cmp td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .cmp thead th{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--txt-faint);background:#0c1420}
+  .cmp tbody th{font-weight:600;color:var(--txt-dim);font-size:13.5px}
+  .cmp td.a{color:var(--cyan)} .cmp td.b{color:var(--txt-dim)} .cmp td.n{color:var(--amber);font-family:var(--mono)}
+  .cmp tr:last-child th,.cmp tr:last-child td{border-bottom:none}
+
+  .callout{border-left:2px solid var(--cyan-deep);padding:2px 0 2px 18px;margin:22px 0;
+    color:var(--txt-dim);font-size:14.5px}
+  .callout b{color:var(--txt)}
+
+  footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--line-soft);
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--txt-faint);
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  footer a{color:var(--cyan);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="shell">
+
+  <nav class="nav">
+    <span class="brand"><b>◆</b> Propeller · VLM</span>
+    <a href="/">Vizualizace</a>
+    <a href="/theory.html">Teorie</a>
+    <a href="/solver.html">Řešič</a>
+    <a href="/scenarios.html">Scénáře</a>
+    <a href="/ga.html" aria-current="page">Genetika</a>
+    <a href="/numerics.html">Numerika</a>
+  </nav>
+
+  <p class="eyebrow">Optimalizace · genetický algoritmus</p>
+  <h1>Genetický algoritmus <span class="thin">— rozbor kódu</span></h1>
+  <p class="lede">Rozbor skutečného kódu z <code>ga.hpp</code>: jak se tvar listu zakóduje do <b>genomu</b>, jak ho <b>turnajová selekce, BLX-α křížení a gaussovská mutace</b> vyvíjejí, a jak <b>fitness</b> (účinnost s penaltami) napojí genetiku na VLM řešič. Real-coded GA, paralelní přes OpenMP, deterministický.</p>
+
+  <!-- ===================== GENOM ===================== -->
+  <p class="kicker">01 — Kódování</p>
+  <h2>Genom — tvar listu jako vektor čísel</h2>
+  <p>List popíšeme <b>rozděleními po rozpětí</b> v pěti uzlech `r/R`. Genom je jejich zřetězení — 5 hodnot twistu + 5 hodnot tětivy (ve scénářích navíc <b>průměr D</b>). Solver z něj lineární interpolací postaví celý list.</p>
+
+  <div class="code"><span class="c">// radiální uzly (r/R) sdílené twistem i tětivou</span>
+KNOTS = {<span class="n">0.15</span>, <span class="n">0.36</span>, <span class="n">0.57</span>, <span class="n">0.78</span>, <span class="n">1.00</span>}
+
+<span class="c">// genom -> list:  prvních 5 genů = twist [deg], dalších 5 = tětiva c/R</span>
+<span class="k">for</span> i <span class="k">in</span> 0..NT: bl.twist.vals[i] = g[i] * deg
+<span class="k">for</span> i <span class="k">in</span> 0..NT: bl.chord.vals[i] = g[NT+i] * R</div>
+
+  <p>Meze každého genu (bounds) drží prohledávání ve fyzikálně smysluplném prostoru:</p>
+  <table class="cmp">
+    <thead><tr><th>gen</th><th>dolní</th><th>horní</th><th>význam</th></tr></thead>
+    <tbody>
+      <tr><th>twist β (×5)</th><td class="n">5°</td><td class="n">60°</td><td class="b">úhel nastavení, velký u kořene</td></tr>
+      <tr><th>tětiva c/R (×5)</th><td class="n">0.03</td><td class="n">0.16</td><td class="b">hloubka listu</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ===================== SMYCKA ===================== -->
+  <p class="kicker">02 — Evoluční smyčka</p>
+  <h2>Jedna generace</h2>
+  <p>Náhodná počáteční populace v mezích → ohodnoť → a pak v každé generaci: <b>elitismus + selekce + křížení + mutace</b>, ořež na meze, znovu ohodnoť.</p>
+
+  <div class="code"><span class="c">// inicializace v mezích</span>
+<span class="k">for</span> ind <span class="k">in</span> pop: ind[g] = lo[g] + rand()*(hi[g]-lo[g])
+<span class="f">eval_population</span>(pop, fit)
+
+<span class="k">for</span> gen <span class="k">in</span> 1..G:
+    next = <span class="f">elite</span>(pop, fit, <span class="n">2</span>)              <span class="c">// 2 nejlepší přežijí beze změny</span>
+    <span class="k">while</span> next.size &lt; P:
+        p1 = pop[<span class="f">tournament</span>(fit)]           <span class="c">// vyber 2 rodiče</span>
+        p2 = pop[<span class="f">tournament</span>(fit)]
+        child = rand()&lt;p_cross ? <span class="f">crossover</span>(p1,p2) : p1
+        <span class="f">mutate</span>(child); <span class="f">clamp</span>(child)          <span class="c">// mutace + ořez na meze</span>
+        next.push(child)
+    pop = next
+    <span class="f">eval_population</span>(pop, fit)</div>
+
+  <!-- ===================== OPERATORY ===================== -->
+  <p class="kicker">03 — Operátory</p>
+  <h2>Selekce, křížení, mutace</h2>
+
+  <h3>Turnajová selekce</h3>
+  <p>Vyber <code>k</code> jedinců náhodně, vítězí nejlepší. Malý tlak (k=3) — dost na směr, ne tolik, aby to sklouzlo do jednoho vrcholu.</p>
+  <div class="code"><span class="k">int</span> <span class="f">tournament</span>(fit):
+    best = rand()%P
+    <span class="k">for</span> t <span class="k">in</span> 1..k:                       <span class="c">// k = 3</span>
+        cand = rand()%P
+        <span class="k">if</span> fit[cand] &gt; fit[best]: best = cand
+    <span class="k">return</span> best</div>
+
+  <h3>BLX-α křížení</h3>
+  <p>Pro každý gen vezmi interval mezi rodiči <code>[lo,hi]</code> a <b>rozšiř ho o α·d</b> na obě strany — potomek se losuje z tohohle širšího okna. To dovolí i mírnou <b>extrapolaci</b> za rodiče (α=0.4), takže populace neztvrdne uvnitř konvexního obalu.</p>
+  <div class="code"><span class="k">for</span> g <span class="k">in</span> geny:
+    lo = min(a[g],b[g]); hi = max(a[g],b[g]); d = hi-lo
+    x0 = lo - alpha*d;  x1 = hi + alpha*d       <span class="c">// alpha = 0.4</span>
+    c[g] = x0 + rand()*(x1-x0)</div>
+
+  <figure>
+    <svg viewBox="0 0 760 170" role="img" aria-label="BLX-alpha interval křížení">
+      <line x1="60" y1="95" x2="700" y2="95" stroke="#2c4256" stroke-width="1"/>
+      <!-- parents -->
+      <circle cx="300" cy="95" r="6" fill="#F6A93B"/>
+      <text x="286" y="80" fill="#F6A93B" font-family="monospace" font-size="13">a</text>
+      <circle cx="470" cy="95" r="6" fill="#F6A93B"/>
+      <text x="464" y="80" fill="#F6A93B" font-family="monospace" font-size="13">b</text>
+      <!-- parent interval d -->
+      <line x1="300" y1="118" x2="470" y2="118" stroke="#8195AD" stroke-width="1"/>
+      <text x="372" y="135" fill="#8195AD" font-family="monospace" font-size="11.5" text-anchor="middle">d</text>
+      <!-- expanded sampling window -->
+      <rect x="232" y="78" width="306" height="34" fill="rgba(56,214,208,0.10)" stroke="#38D6D0" stroke-width="1.3" rx="3"/>
+      <line x1="232" y1="70" x2="232" y2="120" stroke="#38D6D0" stroke-width="1.4"/>
+      <line x1="538" y1="70" x2="538" y2="120" stroke="#38D6D0" stroke-width="1.4"/>
+      <text x="232" y="60" fill="#38D6D0" font-family="monospace" font-size="11" text-anchor="middle">lo − αd</text>
+      <text x="538" y="60" fill="#38D6D0" font-family="monospace" font-size="11" text-anchor="middle">hi + αd</text>
+      <text x="620" y="99" fill="#38D6D0" font-family="monospace" font-size="12">← potomek</text>
+    </svg>
+    <figcaption><b>BLX-α.</b> Potomek se losuje z intervalu rodičů rozšířeného o α·d na obě strany — dovoluje extrapolaci ven, ne jen průměrování dovnitř.</figcaption>
+  </figure>
+
+  <h3>Gaussovská mutace</h3>
+  <p>Každý gen s pravděpodobností <code>p_mut</code> dostane normální šum o šířce <code>σ</code> škálované rozsahem genu. Drží to diverzitu a jemné dolaďování.</p>
+  <div class="code"><span class="k">for</span> g <span class="k">in</span> geny:
+    <span class="k">if</span> rand() &lt; p_mut:                      <span class="c">// p_mut = 0.15</span>
+        c[g] += normal() * sigma * (hi[g]-lo[g])   <span class="c">// sigma = 0.12</span></div>
+
+  <h3>Elitismus + ořez</h3>
+  <p><b>2 nejlepší</b> jedince kopíruj beze změny do další generace (nikdy neztratíš dosažené optimum), a po operátorech každý gen <b>ořízni na meze</b>.</p>
+
+  <!-- ===================== FITNESS ===================== -->
+  <p class="kicker">04 — Fitness</p>
+  <h2>Cílová funkce — účinnost s penaltami</h2>
+  <p>Tady se genetika napojuje na fyziku: z genomu se postaví list, <b>VLM řešič</b> (<code>solve_case</code>) vrátí `CT`, `η`, `M_tip`, a fitness = <b>účinnost minus penalty</b> za nesplněný tah a překročený tip Mach.</p>
+
+  <div class="code"><span class="k">double</span> <span class="f">objective</span>(g):
+    bl = <span class="f">make_blade</span>(g)
+    r  = <span class="f">solve_case</span>(bl, ...)              <span class="c">// VLM: Γ → CT, CP, eta, M_tip</span>
+    <span class="k">if</span> !finite(r.eta) <span class="k">or</span> r.eta&lt;0 <span class="k">or</span> r.eta&gt;1: <span class="k">return</span> -<span class="n">10</span>
+    pen = <span class="n">0</span>
+    <span class="k">if</span> r.CT &lt; CT_target: pen += <span class="n">25</span>*(CT_target - r.CT)/CT_target
+    <span class="k">if</span> r.M_tip &gt; M_limit: pen += <span class="n">5</span>*(r.M_tip - M_limit)
+    <span class="k">return</span> r.eta - pen             <span class="c">// max eta při splnění omezení</span></div>
+
+  <p class="callout"><b>Férový benchmark:</b> cíl tahu `CT_target` se nastaví na tah baseline (spočtený za běhu), takže GA musí <b>držet stejný tah</b> a smí vyhrát jen <b>vyšší účinností</b> — ne tím, že vrtuli odlehčí. Penalta 25× je tvrdá → omezení se drží těsně.</p>
+
+  <!-- ===================== VYKON ===================== -->
+  <p class="kicker">05 — Výkon &amp; determinismus</p>
+  <h2>Paralelně a reprodukovatelně</h2>
+  <p>Hodnocení celé populace je <b>trapně paralelní</b> — každý jedinec nezávisle. Jedno <code>#pragma omp parallel for</code> a běží to přes všechna jádra:</p>
+  <div class="code"><span class="c">#pragma omp parallel for schedule(dynamic)</span>
+<span class="k">for</span> i <span class="k">in</span> 0..P: fit[i] = <span class="f">objective</span>(pop[i])</div>
+  <p>RNG je <b>seedovaný</b> <code>mt19937</code> — stejný seed → stejný výsledek, takže návrhy jsou reprodukovatelné.</p>
+
+  <table class="cmp">
+    <thead><tr><th>parametr</th><th>hodnota</th><th>role</th></tr></thead>
+    <tbody>
+      <tr><th>populace P</th><td class="n">48–60</td><td class="b">šířka prohledávání</td></tr>
+      <tr><th>generace G</th><td class="n">60–80</td><td class="b">hloubka</td></tr>
+      <tr><th>turnaj k</th><td class="n">3</td><td class="b">selekční tlak</td></tr>
+      <tr><th>elita</th><td class="n">2</td><td class="b">ochrana optima</td></tr>
+      <tr><th>p_cross / BLX α</th><td class="n">0.9 / 0.4</td><td class="b">rekombinace</td></tr>
+      <tr><th>p_mut / σ</th><td class="n">0.15 / 0.12</td><td class="b">diverzita</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Cena vs. model úplavu</h3>
+  <p>Počet vyhodnocení VLM = <b>P × G</b> (typicky ~4800). S <b>pevným úplavem</b> je optimalizace ~1 s. S <b>relaxovaným (doiterovaným) úplavem</b> každé hodnocení dělá `N_relax` řešení navíc → ~4× déle (~4 s). Přesně proto je volný úplav <b>volitelný</b>.</p>
+  <div class="eq">evaluací = P · G · (1 + N_relax<span class="c"> jen u relaxovaného úplavu</span>)</div>
+
+  <p class="callout"><b>Výsledek na návrhovém případu:</b> při stejném tahu GA přerozdělí zatížení (odlehčí špičku, Betzovo optimum) a získá <b>~0.9 bodu účinnosti</b> — nižší příkon, stejný tah. Konvergence se ukládá do <code>out/convergence.csv</code>.</p>
+
+  <footer>
+    <span>PROPELLER · VLM · GENETIKA</span>
+    <span><a href="/scenarios.html">← scénáře</a> &nbsp;·&nbsp; <a href="/solver.html">řešič →</a></span>
+  </footer>
+
+</div>
+</div>
+</body>
+</html>

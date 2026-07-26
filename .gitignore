@@ -1,0 +1,17 @@
+# --- MCP experiment (mimo git) ---
+mcp_agent_bridge/
+mcp_codex_server/
+AGENT_THREAD.md
+.mcp.json
+
+# --- build artefakty ---
+solver/propvlm
+solver/out/
+**/__pycache__/
+*.pyc
+*.o
+*.tmp
+
+# --- editor / OS ---
+.DS_Store
+.claude/

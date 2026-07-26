@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teorie — sestavení matice, panely, tloušťka &amp; prohnutí</title>
+<style>
+  :root{
+    --ink:#0A1018; --panel:#121B29; --line:#22344A; --line-soft:#1A2839;
+    --txt:#C7D2E0; --txt-dim:#8195AD; --txt-faint:#5C6E86;
+    --cyan:#38D6D0; --cyan-deep:#1C7E86; --amber:#F6A93B; --amber-deep:#A9701C;
+    --mono: ui-monospace,"SF Mono","JetBrains Mono","Cascadia Mono",Menlo,Consolas,monospace;
+    --sans: ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  .wrap{
+    background:
+      radial-gradient(1100px 640px at 82% -6%, #12283a 0%, rgba(18,40,58,0) 55%),
+      radial-gradient(820px 560px at 4% 106%, #131f16 0%, rgba(19,31,22,0) 60%),
+      var(--ink);
+    color:var(--txt);font-family:var(--sans);line-height:1.68;min-height:100vh;
+    padding:clamp(18px,4vw,54px);
+  }
+  .shell{max-width:840px;margin:0 auto}
+
+  .nav{display:flex;gap:8px;align-items:center;margin:0 0 40px;flex-wrap:wrap;
+    font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+  .nav .brand{color:var(--txt-dim);margin-right:auto;letter-spacing:.24em;display:flex;align-items:center;gap:9px}
+  .nav .brand b{color:var(--cyan);font-weight:400}
+  .nav a{color:var(--txt-faint);text-decoration:none;padding:7px 13px;border:1px solid var(--line-soft);
+    border-radius:8px;transition:.15s}
+  .nav a:hover{color:var(--txt);border-color:var(--cyan-deep)}
+  .nav a[aria-current=page]{color:var(--cyan);border-color:var(--cyan);background:#0d1c22}
+
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--cyan);display:flex;align-items:center;gap:12px;margin:0 0 16px}
+  .eyebrow::before{content:"";width:26px;height:1px;background:var(--cyan);opacity:.7}
+  h1{font-weight:760;letter-spacing:-.02em;text-wrap:balance;font-size:clamp(28px,5vw,50px);
+    line-height:1.04;margin:0 0 16px}
+  h1 .thin{color:var(--txt-dim);font-weight:400}
+  .lede{font-size:clamp(15px,1.6vw,18px);color:var(--txt-dim);margin:0 0 8px}
+  .lede b{color:var(--txt);font-weight:600}
+
+  h2{font-size:clamp(21px,3vw,28px);font-weight:720;letter-spacing:-.015em;
+    margin:56px 0 6px;text-wrap:balance;scroll-margin-top:20px}
+  .kicker{font-family:var(--mono);font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--txt-faint);margin:0 0 14px}
+  h3{font-size:17px;font-weight:640;letter-spacing:-.01em;margin:26px 0 4px;color:var(--txt)}
+  p{margin:14px 0;max-width:68ch}
+  p b{color:var(--txt)}
+  em{color:var(--cyan);font-style:normal}
+
+  .eq{font-family:var(--mono);font-size:14px;color:var(--amber);background:#0b1119;
+    border:1px solid var(--line-soft);border-left:2px solid var(--amber-deep);border-radius:8px;
+    padding:13px 16px;margin:16px 0;overflow-x:auto;white-space:nowrap;line-height:1.8}
+  .eq .c{color:var(--txt-faint);white-space:pre}
+
+  figure{margin:26px 0;border:1px solid var(--line-soft);border-radius:14px;background:#0c1420;
+    overflow:hidden}
+  figure svg{display:block;width:100%;height:auto;background:linear-gradient(180deg,#0e1826,#0b131e)}
+  figcaption{font-family:var(--mono);font-size:12px;color:var(--txt-faint);letter-spacing:.04em;
+    padding:12px 16px;border-top:1px solid var(--line-soft)}
+  figcaption b{color:var(--txt-dim)}
+
+  .cmp{width:100%;border-collapse:collapse;margin:20px 0;font-size:14px;
+    border:1px solid var(--line-soft);border-radius:12px;overflow:hidden}
+  .cmp th,.cmp td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .cmp thead th{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--txt-faint);background:#0c1420}
+  .cmp tbody th{font-weight:600;color:var(--txt-dim);font-size:13.5px}
+  .cmp td.vlm{color:var(--cyan)}
+  .cmp td.pm{color:var(--txt-dim)}
+  .cmp tr:last-child th,.cmp tr:last-child td{border-bottom:none}
+
+  .steps{counter-reset:s;margin:22px 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:14px}
+  .steps li{position:relative;padding:16px 18px 16px 56px;border:1px solid var(--line-soft);
+    border-radius:12px;background:#0d1622}
+  .steps li::before{counter-increment:s;content:counter(s,decimal-leading-zero);
+    position:absolute;left:18px;top:16px;font-family:var(--mono);font-size:13px;color:var(--cyan)}
+  .steps li b{color:var(--txt)}
+  .steps li p{margin:6px 0 0;font-size:14px;color:var(--txt-dim)}
+
+  .callout{border-left:2px solid var(--cyan-deep);padding:2px 0 2px 18px;margin:22px 0;
+    color:var(--txt-dim);font-size:14.5px}
+  .callout b{color:var(--txt)}
+
+  footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--line-soft);
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--txt-faint);
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  footer a{color:var(--cyan);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="shell">
+
+  <nav class="nav">
+    <span class="brand"><b>◆</b> Propeller · VLM</span>
+    <a href="/">Vizualizace</a>
+    <a href="/theory.html" aria-current="page">Teorie</a>
+    <a href="/solver.html">Řešič</a>
+    <a href="/scenarios.html">Scénáře</a>
+    <a href="/ga.html">Genetika</a>
+    <a href="/numerics.html">Numerika</a>
+  </nav>
+
+  <p class="eyebrow">Teorie metody</p>
+  <h1>Sestavení matice, panely <span class="thin">a reprezentace profilu</span></h1>
+  <p class="lede">Tři otázky na jedno místo: <b>jsou panely 2D nebo 3D?</b> <b>Jak vzniká matice A?</b> A <b>jak se do tenké nosné plochy dostane tloušťka a prohnutí profilu?</b> Bez rázů, čistě lineární potenciální teorie.</p>
+
+  <!-- ============ PANELY 2D/3D ============ -->
+  <p class="kicker" style="margin-top:52px">01 — Povaha panelu</p>
+  <h2>Panely jsou 3D umístěné, ale nekonečně tenké</h2>
+  <p>Klíčové rozlišení: <b>geometrie je 3D, ale plocha je bez tloušťky.</b> Panel je rovinný čtyřúhelník ležící v 3D prostoru — natočený podle zkroucení, sweepu a úhlu listu. Vírové segmenty (podkova / vírový prstenec) jsou plnohodnotné <em>3D úsečky</em> a Biot–Savart se počítá ve třech rozměrech.</p>
+  <p>Ale sám list VLM nahrazuje <b>střední prohnutou plochou</b> (mean camber surface) o <em>nulové tloušťce</em>. Proto se tomu říká „lifting-surface" model — 3D rozmístění, 2D (plošná) fyzika. Tloušťku profilu VLM sama o sobě <b>nemodeluje</b>.</p>
+
+  <figure>
+    <svg viewBox="0 0 760 300" role="img" aria-label="Profil s tloušťkou vs. střední čára prohnutí, kterou modeluje VLM">
+      <defs>
+        <marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#38D6D0"/>
+        </marker>
+        <marker id="ahA" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#F6A93B"/>
+        </marker>
+      </defs>
+      <!-- chord line -->
+      <line x1="90" y1="190" x2="670" y2="150" stroke="#2c4256" stroke-width="1" stroke-dasharray="4 5"/>
+      <text x="96" y="208" fill="#5C6E86" font-family="monospace" font-size="12">tětiva (chord)</text>
+      <!-- real airfoil outline (with thickness) -->
+      <path d="M90,190
+               C 210,120 330,108 450,120
+               C 560,130 630,148 670,150
+               C 630,166 560,182 450,186
+               C 330,190 210,196 90,190 Z"
+            fill="rgba(129,149,173,0.07)" stroke="#3a4d64" stroke-width="1.4"/>
+      <text x="470" y="104" fill="#8195AD" font-family="monospace" font-size="12.5">skutečný profil — s tloušťkou</text>
+      <!-- mean camber line (what VLM models) -->
+      <path d="M90,190 C 230,138 350,132 470,142 C 560,150 630,150 670,150"
+            fill="none" stroke="#F6A93B" stroke-width="2.6"/>
+      <text x="150" y="150" fill="#F6A93B" font-family="monospace" font-size="12.5">střední čára prohnutí — to modeluje VLM</text>
+      <!-- one panel highlighted: 1/4 vortex, 3/4 control pt, normal -->
+      <!-- panel between x≈290 and x≈410 on camber -->
+      <circle cx="320" cy="135" r="4.5" fill="#F6A93B"/>
+      <text x="300" y="123" fill="#F6A93B" font-family="monospace" font-size="11">Γ · ¼</text>
+      <g stroke="#38D6D0" stroke-width="1.5">
+        <line x1="384" y1="132" x2="376" y2="140"/>
+        <line x1="376" y1="132" x2="384" y2="140"/>
+      </g>
+      <text x="392" y="140" fill="#38D6D0" font-family="monospace" font-size="11">kontr. bod ¾</text>
+      <!-- normal at control point -->
+      <line x1="380" y1="136" x2="366" y2="102" stroke="#38D6D0" stroke-width="1.6" marker-end="url(#ah)"/>
+      <text x="330" y="96" fill="#38D6D0" font-family="monospace" font-size="11">n (normála)</text>
+      <!-- onset flow arrow -->
+      <line x1="40" y1="250" x2="120" y2="244" stroke="#38D6D0" stroke-width="2" marker-end="url(#ah)"/>
+      <text x="128" y="250" fill="#8195AD" font-family="monospace" font-size="12">V∞ + Ω×r</text>
+    </svg>
+    <figcaption><b>Tenká nosná plocha.</b> VLM zahodí obal profilu a nechá jen střední čáru prohnutí. Na ¼ panelu sedí vázaný vír Γ, na ¾ kontrolní bod s normálou n.</figcaption>
+  </figure>
+
+  <!-- ============ TLOUSTKA & PROHNUTI ============ -->
+  <p class="kicker">02 — Reprezentace profilu</p>
+  <h2>Prohnutí ano, tloušťka ne</h2>
+
+  <h3>Prohnutí (camber) — dvě cesty</h3>
+  <p><b>a) Plochu ohneš (přesně).</b> Panely fyzicky položíš na střední prohnutou čáru `z_c(x)`. Normály se tím samy naklopí a prohnutí je v geometrii. To dělá tahle vizualizace.</p>
+  <p><b>b) Linearizovaně (klasický VLM).</b> Panely necháš v rovině tětivy a prohnutí vstoupí jen do <b>okrajové podmínky</b> přes sklon střední čáry `dz_c/dx`:</p>
+  <div class="eq">w<span class="c">(x)</span> = V∞ · ( dz_c/dx − α )   <span class="c">← podmínka tečnosti proudu k prohnuté ploše</span></div>
+  <p>Obě dají stejný vztlak; (a) je robustnější pro velká prohnutí a zkroucení, což se u vrtule hodí.</p>
+
+  <h3>Tloušťka — v čistém VLM chybí</h3>
+  <p>Vírová vlákna umí modelovat jen <b>cirkulaci</b> (vztlak), ne vytlačení objemu. Tloušťka je symetrický efekt — potřebuje <em>zdroje/dipóly</em>, ne víry. Když ji potřebuješ, máš tři možnosti:</p>
+
+  <table class="cmp">
+    <thead><tr><th>vlastnost</th><th>VLM (vírová mřížka)</th><th>3D panelová metoda</th></tr></thead>
+    <tbody>
+      <tr><th>co panel pokrývá</th><td class="vlm">střední čáru prohnutí</td><td class="pm">celý obal tělesa</td></tr>
+      <tr><th>tloušťka</th><td class="vlm">✗ nemodeluje</td><td class="pm">✓ zdroji (source)</td></tr>
+      <tr><th>prohnutí / vztlak</th><td class="vlm">✓ víry (Γ)</td><td class="pm">✓ dipóly (doublet)</td></tr>
+      <tr><th>neznámé</th><td class="vlm">Γ na panel</td><td class="pm">σ, μ na panel</td></tr>
+      <tr><th>cena</th><td class="vlm">levné, N×M panelů</td><td class="pm">dražší, obal 2×</td></tr>
+    </tbody>
+  </table>
+  <p class="callout"><b>Praktický kompromis u vrtule:</b> vztlak z VLM, a tloušťkový/viskózní efekt dodáš <em>proužkově</em> — každou radiální sekci opravíš 2D polárou profilu (cl, cd s tloušťkou a Reynoldsem), plus PG korekce na místní Mach. Lineární, levné, bez rázů.</p>
+
+  <!-- ============ MATICE A ============ -->
+  <p class="kicker">03 — Jádro řešiče</p>
+  <h2>Jak se sestaví matice A</h2>
+  <p>Neznámé jsou cirkulace `Γⱼ` na všech `N·M·B` panelech. Podmínka je jediná a fyzikálně prostá: <b>v kontrolním bodě každého panelu neteče proud skrz plochu</b> — normálová složka rychlosti je nula.</p>
+
+  <ol class="steps">
+    <li><b>Na každý panel j podkova / vírový prstenec s Γⱼ = 1.</b>
+      <p>Vázané vlákno na ¼ hloubky, dvě volná vlákna odcházející do úplavu (u vrtule po šroubovici).</p></li>
+    <li><b>Spočti rychlost, kterou ten jednotkový vír indukuje v kontrolním bodě panelu i.</b>
+      <p>Součet Biot–Savarta přes všechny segmenty podkovy → vektor `v_ij`.</p></li>
+    <li><b>Promítni ji do normály panelu i.</b>
+      <p>To je jeden prvek matice: <span style="font-family:var(--mono);color:var(--amber)">Aᵢⱼ = v_ij · nᵢ</span>. Řádek i = jak všechny víry ovlivní bod i; sloupec j = kam všude dosáhne vír j.</p></li>
+    <li><b>Pravá strana = náběžný proud do normály.</b>
+      <p>U vrtule to není jen V∞, ale i rotace: <span style="font-family:var(--mono);color:var(--amber)">bᵢ = −(V∞ + Ω×rᵢ) · nᵢ</span>. Prohnutí už je v nᵢ (nebo ve sklonu dz_c/dx).</p></li>
+    <li><b>Vyřeš lineární soustavu.</b>
+      <p><span style="font-family:var(--mono);color:var(--amber)">Γ = A⁻¹ · b</span>. Hotovo — máš cirkulaci na každém panelu.</p></li>
+  </ol>
+
+  <div class="eq"><span class="c">soustava:      </span>Σⱼ Aᵢⱼ Γⱼ = bᵢ<span class="c">        pro každý kontrolní bod i</span></div>
+
+  <p><b>Vliv jednoho vírového segmentu</b> (Biot–Savart pro konečnou úsečku mezi body 1 a 2, kontrolní bod P):</p>
+  <div class="eq">v = (Γ / 4π) · ( r₁×r₂ / |r₁×r₂|² ) · r̂₀ · ( r̂₁ − r̂₂ )</div>
+  <p>kde `r₁, r₂` míří z konců segmentu do bodu P a `r₀` je segment sám. Tohle vyčíslíš pro každý segment každé podkovy — a poskládáš z toho celou `A`.</p>
+
+  <figure>
+    <svg viewBox="0 0 760 300" role="img" aria-label="Struktura matice vlivových koeficientů A">
+      <!-- grid matrix -->
+      <g font-family="monospace">
+        <!-- matrix box -->
+        <rect x="70" y="50" width="200" height="200" fill="none" stroke="#2c4256" stroke-width="1.3" rx="4"/>
+        <!-- cells -->
+        <g fill="#16273a">
+          <!-- highlighted row i -->
+          <rect x="72" y="118" width="196" height="24" fill="rgba(56,214,208,0.10)"/>
+          <!-- highlighted col j -->
+          <rect x="150" y="52" width="24" height="196" fill="rgba(246,169,59,0.10)"/>
+        </g>
+        <!-- intersection cell -->
+        <rect x="150" y="118" width="24" height="24" fill="none" stroke="#F6A93B" stroke-width="1.6"/>
+        <!-- row/col grid lines -->
+        <g stroke="#1f3145" stroke-width="1">
+          <line x1="70" y1="94" x2="270" y2="94"/><line x1="70" y1="118" x2="270" y2="118"/>
+          <line x1="70" y1="142" x2="270" y2="142"/><line x1="70" y1="166" x2="270" y2="166"/>
+          <line x1="70" y1="190" x2="270" y2="190"/><line x1="70" y1="214" x2="270" y2="214"/>
+          <line x1="102" y1="50" x2="102" y2="250"/><line x1="126" y1="50" x2="126" y2="250"/>
+          <line x1="150" y1="50" x2="150" y2="250"/><line x1="174" y1="50" x2="174" y2="250"/>
+          <line x1="198" y1="50" x2="198" y2="250"/><line x1="222" y1="50" x2="222" y2="250"/>
+          <line x1="246" y1="50" x2="246" y2="250"/>
+        </g>
+        <text x="158" y="135" fill="#F6A93B" font-size="11" text-anchor="middle">Aᵢⱼ</text>
+        <text x="70" y="42" fill="#5C6E86" font-size="12">A</text>
+        <text x="284" y="128" fill="#38D6D0" font-size="12">← řádek i (bod i)</text>
+        <text x="150" y="268" fill="#F6A93B" font-size="12" text-anchor="middle">↑ sloupec j (vír j)</text>
+      </g>
+      <!-- equation on right -->
+      <g font-family="monospace" font-size="15">
+        <text x="360" y="120" fill="#F6A93B">Aᵢⱼ = v_ij · nᵢ</text>
+        <text x="360" y="150" fill="#8195AD" font-size="12.5">rychlost od jednotk. víru j</text>
+        <text x="360" y="168" fill="#8195AD" font-size="12.5">v kontrol. bodě i, do normály</text>
+        <text x="360" y="210" fill="#38D6D0">A · Γ = b</text>
+        <text x="360" y="234" fill="#8195AD" font-size="12.5">b = −(V∞ + Ω×r)·n</text>
+      </g>
+    </svg>
+    <figcaption><b>Vlivová matice.</b> Prvek Aᵢⱼ = kolik jednotkový vír panelu j „profoukne" normálou kontrolního bodu i. Diagonála = vlastní vliv panelu.</figcaption>
+  </figure>
+
+  <!-- ============ VRTULE ============ -->
+  <p class="kicker">04 — Specifika vrtule</p>
+  <h2>Co je u vrtule jinak než u křídla</h2>
+  <p><b>Náběžný proud rotuje.</b> V pravé straně `b` přibude `Ω×r` — každá sekce vidí jinou rychlost i úhel. <b>Úplav je šroubovicový</b>, ne rovný — volná vlákna odcházejí po šroubovici s roztečí danou advance ratiem `J` (viz vizualizace). <b>Listy se ovlivňují navzájem</b> — matice `A` propojuje všech `B` listů, takže řešíš celý rotor najednou.</p>
+  <p class="callout">A protože indukované rychlosti mění úhel náběhu proudu `φ`, a ten zpětně mění Γ — <b>Γ a síly se musí řešit společně</b> (jedna lineární soustava, případně iterace při volném úplavu). Odtud teprve plyne tah, jak je rozepsaný na stránce Vizualizace.</p>
+
+  <footer>
+    <span>PROPELLER · VLM · TEORIE</span>
+    <span><a href="/">← zpět na vizualizaci</a></span>
+  </footer>
+
+</div>
+</div>
+</body>
+</html>

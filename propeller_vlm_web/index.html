@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vrtule jako mřížka vírů — Vortex-Lattice Method</title>
+<style>
+  :root{
+    --ink:#0A1018;
+    --ink-2:#0E1622;
+    --panel:#121B29;
+    --line:#22344A;
+    --line-soft:#1A2839;
+    --txt:#C7D2E0;
+    --txt-dim:#8195AD;
+    --txt-faint:#5C6E86;
+    --cyan:#38D6D0;
+    --cyan-deep:#1C7E86;
+    --amber:#F6A93B;
+    --amber-deep:#A9701C;
+    --mono: ui-monospace,"SF Mono","JetBrains Mono","Cascadia Mono",Menlo,Consolas,monospace;
+    --sans: ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  .wrap{
+    background:
+      radial-gradient(1200px 700px at 78% -8%, #12283a 0%, rgba(18,40,58,0) 55%),
+      radial-gradient(900px 600px at 8% 108%, #131f16 0%, rgba(19,31,22,0) 60%),
+      var(--ink);
+    color:var(--txt);
+    font-family:var(--sans);
+    line-height:1.6;
+    min-height:100vh;
+    padding:clamp(18px,4vw,54px);
+  }
+  .shell{max-width:1140px;margin:0 auto}
+
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:.28em;
+    text-transform:uppercase;
+    color:var(--cyan);
+    display:flex;align-items:center;gap:12px;
+    margin:0 0 18px;
+  }
+  .eyebrow::before{content:"";width:26px;height:1px;background:var(--cyan);opacity:.7}
+  h1{
+    font-family:var(--sans);
+    font-weight:760;
+    letter-spacing:-.02em;
+    text-wrap:balance;
+    font-size:clamp(30px,5.4vw,58px);
+    line-height:1.02;
+    margin:0 0 18px;
+  }
+  h1 .thin{color:var(--txt-dim);font-weight:400}
+  .lede{
+    max-width:60ch;
+    font-size:clamp(15px,1.6vw,18px);
+    color:var(--txt-dim);
+    margin:0;
+  }
+  .lede b{color:var(--txt);font-weight:600}
+
+  .rig{
+    margin:clamp(26px,4vw,46px) 0;
+    border:1px solid var(--line);
+    border-radius:16px;
+    background:linear-gradient(180deg,#0e1826 0%, #0b131e 100%);
+    overflow:hidden;
+    box-shadow:0 30px 80px -50px #000, inset 0 1px 0 #ffffff08;
+  }
+  .rig-head{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    padding:14px 18px;
+    border-bottom:1px solid var(--line-soft);
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--txt-faint);
+    letter-spacing:.06em;
+  }
+  .rig-head .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cyan);
+    box-shadow:0 0 10px var(--cyan);margin-right:9px;vertical-align:middle}
+  .rig-head .live{color:var(--cyan)}
+  .rig-body{display:grid;grid-template-columns:1.55fr .95fr;min-height:440px}
+  @media(max-width:820px){.rig-body{grid-template-columns:1fr}}
+
+  .stage{position:relative;border-right:1px solid var(--line-soft);min-height:440px}
+  @media(max-width:820px){.stage{border-right:none;border-bottom:1px solid var(--line-soft)}}
+  canvas{display:block;width:100%;height:100%}
+  .stage .badge{
+    position:absolute;left:16px;bottom:14px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--txt-faint);
+    display:flex;gap:16px;flex-wrap:wrap;
+    pointer-events:none;
+  }
+  .stage .badge i{font-style:normal;display:inline-flex;align-items:center;gap:7px}
+  .swatch{width:16px;height:3px;border-radius:2px;display:inline-block}
+
+  .panel{padding:20px;display:flex;flex-direction:column;gap:18px}
+  .readouts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .cell{
+    border:1px solid var(--line-soft);border-radius:10px;padding:11px 12px;background:#0c1420;
+  }
+  .cell .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-faint)}
+  .cell .v{font-family:var(--mono);font-size:22px;font-variant-numeric:tabular-nums;color:var(--txt);margin-top:3px}
+  .cell .v small{font-size:12px;color:var(--txt-dim)}
+  .cell.accent .v{color:var(--cyan)}
+  .cell.warm .v{color:var(--amber)}
+
+  .ctrl{display:flex;flex-direction:column;gap:7px}
+  .ctrl-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .ctrl label{font-family:var(--mono);font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--txt-dim)}
+  .ctrl output{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--cyan)}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:3px;
+    background:linear-gradient(90deg,var(--cyan-deep),var(--cyan));background-repeat:no-repeat;
+    background-color:#20303f;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:#0b131e;border:2px solid var(--cyan);box-shadow:0 0 10px -2px var(--cyan);cursor:pointer}
+  input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;
+    background:#0b131e;border:2px solid var(--cyan);cursor:pointer}
+  input[type=range]:focus-visible{outline:2px solid var(--amber);outline-offset:4px}
+
+  .segs{display:flex;gap:6px;flex-wrap:wrap}
+  .segs button{
+    font-family:var(--mono);font-size:12px;color:var(--txt-dim);
+    background:#0c1420;border:1px solid var(--line-soft);border-radius:8px;
+    padding:7px 12px;cursor:pointer;transition:.15s;
+  }
+  .segs button:hover{border-color:var(--cyan-deep);color:var(--txt)}
+  .segs button[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan);background:#0d1c22}
+  .segs button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+  .toggles{display:flex;flex-wrap:wrap;gap:8px}
+  .toggle{
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;color:var(--txt-dim);
+    background:#0c1420;border:1px solid var(--line-soft);border-radius:20px;
+    padding:6px 13px 6px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:.15s;
+  }
+  .toggle .led{width:8px;height:8px;border-radius:50%;background:#2a3a4c;transition:.15s}
+  .toggle[aria-pressed=true]{color:var(--txt);border-color:#2c4256}
+  .toggle[aria-pressed=true] .led{background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+  .toggle.warm[aria-pressed=true] .led{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+  .toggle:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+  .section-label{
+    font-family:var(--mono);font-size:12px;letter-spacing:.24em;text-transform:uppercase;
+    color:var(--txt-faint);margin:0 0 6px;
+  }
+  h2{font-size:clamp(22px,3vw,30px);font-weight:720;letter-spacing:-.015em;margin:0 0 26px;text-wrap:balance}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media(max-width:820px){.steps{grid-template-columns:1fr}}
+  .step{
+    border:1px solid var(--line-soft);border-radius:12px;padding:18px;background:#0d1622;
+    display:flex;flex-direction:column;gap:9px;position:relative;
+  }
+  .step .num{font-family:var(--mono);font-size:12px;color:var(--cyan);letter-spacing:.1em}
+  .step h3{margin:0;font-size:16.5px;font-weight:640;letter-spacing:-.01em}
+  .step p{margin:0;font-size:14px;color:var(--txt-dim)}
+  .step .eq{
+    font-family:var(--mono);font-size:13px;color:var(--amber);
+    background:#0a1119;border:1px solid var(--line-soft);border-radius:7px;
+    padding:8px 10px;margin-top:2px;overflow-x:auto;white-space:nowrap;
+  }
+
+  .note{
+    margin-top:34px;border-left:2px solid var(--amber-deep);
+    padding:4px 0 4px 18px;color:var(--txt-dim);font-size:14.5px;max-width:72ch;
+  }
+  .note b{color:var(--txt)}
+  .note a{color:var(--cyan);text-decoration:none;border-bottom:1px solid var(--cyan-deep)}
+  .note a:hover{border-bottom-color:var(--cyan)}
+
+  footer{
+    margin-top:40px;padding-top:18px;border-top:1px solid var(--line-soft);
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--txt-faint);
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  }
+  .nav{display:flex;gap:8px;align-items:center;margin:0 0 30px;flex-wrap:wrap;
+    font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+  .nav .brand{color:var(--txt-dim);margin-right:auto;letter-spacing:.24em;display:flex;align-items:center;gap:9px}
+  .nav .brand b{color:var(--cyan);font-weight:400}
+  .nav a{color:var(--txt-faint);text-decoration:none;padding:7px 13px;border:1px solid var(--line-soft);
+    border-radius:8px;transition:.15s}
+  .nav a:hover{color:var(--txt);border-color:var(--cyan-deep)}
+  .nav a[aria-current=page]{color:var(--cyan);border-color:var(--cyan);background:#0d1c22}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<div class="shell">
+
+  <nav class="nav">
+    <span class="brand"><b>◆</b> Propeller · VLM</span>
+    <a href="/" aria-current="page">Vizualizace</a>
+    <a href="/theory.html">Teorie</a>
+    <a href="/solver.html">Řešič</a>
+    <a href="/scenarios.html">Scénáře</a>
+    <a href="/ga.html">Genetika</a>
+    <a href="/numerics.html">Numerika</a>
+  </nav>
+
+  <p class="eyebrow">Aerodynamika vrtule · schematická vizualizace</p>
+  <h1>Vrtule jako mřížka vírů <span class="thin">— vortex-lattice method</span></h1>
+  <p class="lede">List vrtule nahradíme <b>mřížkou panelů</b>. Na každém sedí <b>vázaný vír</b> o neznámé cirkulaci Γ, z jehož hran se do proudu odvíjí <b>šroubovicový úplav</b>. Řešíme Γ tak, aby proud nikde neprotékal listem — a z Γ pak spočteme tah a kroutící moment. Níže je to živě.</p>
+
+  <div class="rig">
+    <div class="rig-head">
+      <span><span class="dot"></span>VLM · ROTOR RIG <span class="live">// LIVE</span></span>
+      <span id="hud">Ω 0 rpm · B 3 · panelů 8</span>
+    </div>
+    <div class="rig-body">
+      <div class="stage">
+        <canvas id="c" aria-label="3D vizualizace vrtule s helikálním vírovým úplavem"></canvas>
+        <div class="badge">
+          <i><span class="swatch" style="background:var(--amber)"></span>vázané víry (Γ na listu)</i>
+          <i><span class="swatch" style="background:var(--cyan)"></span>volný šroubovicový úplav</i>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="readouts">
+          <div class="cell accent"><div class="k">Advance ratio J</div><div class="v" id="rJ">0.60</div></div>
+          <div class="cell"><div class="k">Panelů N×M</div><div class="v" id="rB">24</div></div>
+          <div class="cell warm"><div class="k">Úhel stoupání</div><div class="v" id="rBeta">10.8<small>°</small></div></div>
+          <div class="cell"><div class="k">Posuv / otáčku</div><div class="v" id="rAdv">1.20<small>·D</small></div></div>
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-top"><label for="sJ">Advance ratio&nbsp; J = V ⁄ nD</label><output id="oJ">0.60</output></div>
+          <input id="sJ" type="range" min="0.15" max="1.6" step="0.01" value="0.6">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-top"><label for="sN">Radiální panely N</label><output id="oN">8</output></div>
+          <input id="sN" type="range" min="3" max="16" step="1" value="8">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-top"><label for="sM">Hloubkové panely M</label><output id="oM">3</output></div>
+          <input id="sM" type="range" min="1" max="6" step="1" value="3">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-top"><label for="sRpm">Otáčky Ω</label><output id="oRpm">1.0×</output></div>
+          <input id="sRpm" type="range" min="0" max="2" step="0.02" value="1">
+        </div>
+
+        <div class="ctrl">
+          <label style="margin-bottom:2px">Počet listů</label>
+          <div class="segs" id="blades" role="group" aria-label="počet listů">
+            <button data-b="2">2</button>
+            <button data-b="3" aria-pressed="true">3</button>
+            <button data-b="4">4</button>
+            <button data-b="6">6</button>
+          </div>
+        </div>
+
+        <div class="toggles" id="toggles">
+          <button class="toggle" data-t="wake" aria-pressed="true"><span class="led"></span>úplav</button>
+          <button class="toggle warm" data-t="bound" aria-pressed="true"><span class="led"></span>mřížka + Γ</button>
+          <button class="toggle" data-t="disk" aria-pressed="true"><span class="led"></span>rovina disku</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="section-label">Jak to počítám — 6 kroků</p>
+  <h2>Od geometrie listu k tahu</h2>
+  <div class="steps">
+    <div class="step">
+      <span class="num">01</span>
+      <h3>Diskretizace listu</h3>
+      <p>List rozdělím na N × M panelů podél rozpětí a hloubky. Každý panel je kousek nosné plochy s vlastní geometrií a zkroucením.</p>
+    </div>
+    <div class="step">
+      <span class="num">02</span>
+      <h3>Vázaný vír</h3>
+      <p>Na čtvrtinu hloubky každého panelu položím vírové vlákno o neznámé cirkulaci Γᵢ — nositele vztlaku.</p>
+      <div class="eq">L′ = ρ · (V×Γ)</div>
+    </div>
+    <div class="step">
+      <span class="num">03</span>
+      <h3>Šroubovicový úplav</h3>
+      <p>Z hran panelů odchází volné víry. U vrtule se nesvinou dozadu rovně, ale do <b>šroubovice</b> — list se přitom otáčí.</p>
+      <div class="eq">z(ψ) = (J·R ⁄ π) · ψ</div>
+    </div>
+    <div class="step">
+      <span class="num">04</span>
+      <h3>Podmínka neprůtoku</h3>
+      <p>V kontrolním bodě každého panelu musí být kolmá složka rychlosti nulová. To dá soustavu pro všechna Γᵢ.</p>
+      <div class="eq">Σ AᵢⱼΓⱼ = −(V∞ + Ω×r)·nᵢ</div>
+    </div>
+    <div class="step">
+      <span class="num">05</span>
+      <h3>Indukované rychlosti</h3>
+      <p>Vliv každého vírového segmentu na každý bod počítám z Biotova–Savartova zákona — matice Aᵢⱼ.</p>
+      <div class="eq">v = (Γ ⁄ 4π) ∮ dl×r ⁄ |r|³</div>
+    </div>
+    <div class="step">
+      <span class="num">06</span>
+      <h3>Síly na hřídeli</h3>
+      <p>Z rozložení Γ(r) po rozpětí integrací dostanu tah T a kroutící moment Q — tedy CT, CP a účinnost η.</p>
+      <div class="eq">T = ∫ dL·cosφ − dD·sinφ</div>
+    </div>
+  </div>
+
+  <p class="note">
+    <b>Kontext.</b> Přesně tímhle směrem jde práce <b>J. Dostála (VZLÚ)</b>
+    „Propeller Aerodynamic Analyses by Vortex-Lattice Method" v <i>Czech Aerospace Proceedings / Letecký zpravodaj</i>
+    — vázané víry na listu + šroubovicový úplav, řešení Γ z okrajové podmínky, integrace tahu a momentu.
+    Tahle stránka je <b>schematická</b>: geometrie úplavu (posuv, úhel stoupání) je reálná funkce advance ratia,
+    ale samotná Γ se tu neřeší — je to názorný model, ne solver.
+    Zdroj: <a href="http://www.czaerospace.eu/en/2010-01-34.html">czaerospace.eu 2010-01</a>.
+  </p>
+
+  <footer>
+    <span>PROPELLER · VORTEX-LATTICE METHOD</span>
+    <span id="foot">canvas 2d · biot–savart geometry · schematic · served via uv</span>
+  </footer>
+
+</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const state = {
+    J: 0.6, N: 8, M: 3, rpm: 1.0, B: 3,
+    wake: true, bound: true, disk: true,
+    phase: 0,
+  };
+
+  const AZ = 36 * Math.PI/180;
+  const EL = 24 * Math.PI/180;
+  const cosA=Math.cos(AZ), sinA=Math.sin(AZ), cosE=Math.cos(EL), sinE=Math.sin(EL);
+  let W=0,H=0,S=1,cx=0,cy=0;
+
+  function project(x,y,z){
+    const x1 =  x*cosA + z*sinA;
+    const z1 = -x*sinA + z*cosA;
+    const y1 =  y;
+    const y2 = y1*cosE - z1*sinE;
+    const z2 = y1*sinE + z1*cosE;
+    return { x: cx + x1*S, y: cy - y2*S, depth: z2 };
+  }
+
+  function resize(){
+    const dpr = Math.min(window.devicePixelRatio||1, 2);
+    const r = canvas.getBoundingClientRect();
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W*dpr);
+    canvas.height = Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    S = Math.min(W,H) * 0.30;
+    cx = W*0.44; cy = H*0.52;
+  }
+
+  const R = 1.0, r0 = 0.16;
+  function chord(r){
+    const t = (r - r0)/(R - r0);
+    return 0.11 * (0.45 + 0.85*Math.sin(Math.PI*Math.min(1,Math.max(0,t)))) + 0.02;
+  }
+  function twist(r){
+    const t = (r - r0)/(R - r0);
+    return (0.9 - 0.62*t);
+  }
+
+  function bladePt(r,c,ph){
+    const u = [Math.cos(ph), Math.sin(ph), 0];
+    const t = [-Math.sin(ph), Math.cos(ph), 0];
+    const ch = chord(r);
+    const zt = c*ch*Math.sin(twist(r))*0.9;
+    return [ r*u[0] + c*ch*t[0],
+             r*u[1] + c*ch*t[1],
+             zt ];
+  }
+
+  function helix(r, ph, pts){
+    const pitch = state.J * R / Math.PI;
+    const psiMax = 4.2*Math.PI;
+    const dpsi = 0.13;
+    pts.length = 0;
+    for(let psi=0; psi<=psiMax; psi+=dpsi){
+      const th = ph - psi;
+      const rw = r * (1 - 0.12*(1-Math.exp(-psi/2.4)));
+      pts.push([ rw*Math.cos(th), rw*Math.sin(th), pitch*psi, psi/psiMax ]);
+    }
+  }
+
+  const _h = [];
+  function drawScene(){
+    ctx.clearRect(0,0,W,H);
+
+    if(state.disk){
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(56,214,208,0.16)';
+      ctx.beginPath();
+      for(let i=0;i<=72;i++){
+        const a = i/72*2*Math.PI;
+        const p = project(R*Math.cos(a), R*Math.sin(a), 0);
+        i? ctx.lineTo(p.x,p.y) : ctx.moveTo(p.x,p.y);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(129,149,173,0.20)';
+      ctx.beginPath();
+      for(let i=0;i<=48;i++){
+        const a=i/48*2*Math.PI;
+        const p=project(r0*Math.cos(a), r0*Math.sin(a),0);
+        i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);
+      }
+      ctx.stroke();
+      const a0=project(0,0,0), a1=project(0,0, state.J*R/Math.PI*4.2*0.55+0.4);
+      ctx.strokeStyle='rgba(129,149,173,0.28)';
+      ctx.setLineDash([2,5]); ctx.beginPath();
+      ctx.moveTo(a0.x,a0.y); ctx.lineTo(a1.x,a1.y); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    const N = state.N;
+
+    if(state.wake){
+      ctx.lineWidth = 1.15;
+      ctx.lineCap='round';
+      for(let b=0;b<state.B;b++){
+        const ph = state.phase + b*2*Math.PI/state.B;
+        for(let i=0;i<=N;i++){
+          const r = r0 + (R-r0)*i/N;
+          helix(r, ph, _h);
+          for(let k=0;k<_h.length-1;k++){
+            const p0=_h[k], p1=_h[k+1];
+            const s0=project(p0[0],p0[1],p0[2]);
+            const s1=project(p1[0],p1[1],p1[2]);
+            const fade = 1 - p0[3];
+            const tipw = i>=N-1 ? 1 : 0.5;
+            ctx.strokeStyle = `rgba(56,214,208,${(0.05 + 0.42*fade)*(0.5+0.5*tipw)})`;
+            ctx.beginPath(); ctx.moveTo(s0.x,s0.y); ctx.lineTo(s1.x,s1.y); ctx.stroke();
+          }
+        }
+      }
+    }
+
+    for(let b=0;b<state.B;b++){
+      const ph = state.phase + b*2*Math.PI/state.B;
+
+      if(state.bound){
+        const M = state.M;
+        // --- lattice grid: M+1 chordwise boundary lines (constant c) ---
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(246,169,59,0.26)';
+        for(let m=0;m<=M;m++){
+          const c = -0.5 + m/M;
+          ctx.beginPath();
+          for(let i=0;i<=N;i++){
+            const r=r0+(R-r0)*i/N;
+            const p=bladePt(r,c,ph); const s=project(p[0],p[1],p[2]);
+            i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y);
+          }
+          ctx.stroke();
+        }
+        // --- N+1 spanwise boundary lines (constant r), edges of each strip ---
+        for(let i=0;i<=N;i++){
+          const r=r0+(R-r0)*i/N;
+          const pa=bladePt(r,-0.5,ph), pb=bladePt(r,0.5,ph);
+          const sa=project(pa[0],pa[1],pa[2]), sb=project(pb[0],pb[1],pb[2]);
+          ctx.strokeStyle='rgba(246,169,59,0.20)';
+          ctx.beginPath(); ctx.moveTo(sa.x,sa.y); ctx.lineTo(sb.x,sb.y); ctx.stroke();
+        }
+        // --- per-panel bound vortex @ 1/4 of each chordwise panel + control point @ 3/4 ---
+        for(let m=0;m<M;m++){
+          const cQ = -0.5 + (m + 0.25)/M;   // 1/4-chord of panel m -> bound vortex
+          const cC = -0.5 + (m + 0.75)/M;   // 3/4-chord of panel m -> control point
+          // bound vortex line across the span (brighter toward leading edge)
+          const bright = 0.55 + 0.4*(1 - m/Math.max(1,M-1||1));
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = `rgba(246,169,59,${bright})`;
+          ctx.shadowColor='rgba(246,169,59,0.5)'; ctx.shadowBlur=6;
+          ctx.beginPath();
+          for(let i=0;i<=N;i++){
+            const r=r0+(R-r0)*i/N;
+            const p=bladePt(r,cQ,ph); const s=project(p[0],p[1],p[2]);
+            i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y);
+          }
+          ctx.stroke();
+          ctx.shadowBlur=0;
+          // Γ magnitude dots on this bound line (schematic loading), + control points
+          for(let i=0;i<N;i++){
+            const r=r0+(R-r0)*(i+0.5)/N;      // panel-center radius
+            const g = Math.sin(Math.PI*(r-r0)/(R-r0)) * (1 - 0.55*m/Math.max(1,M-1||1));
+            const pv=bladePt(r,cQ,ph); const sv=project(pv[0],pv[1],pv[2]);
+            ctx.fillStyle='rgba(246,169,59,0.9)';
+            ctx.beginPath(); ctx.arc(sv.x,sv.y, 1.2+2.3*Math.max(0,g), 0, 2*Math.PI); ctx.fill();
+            const pc=bladePt(r,cC,ph); const sc=project(pc[0],pc[1],pc[2]);
+            ctx.strokeStyle='rgba(56,214,208,0.7)'; ctx.lineWidth=1;
+            ctx.beginPath(); ctx.moveTo(sc.x-2,sc.y); ctx.lineTo(sc.x+2,sc.y);
+            ctx.moveTo(sc.x,sc.y-2); ctx.lineTo(sc.x,sc.y+2); ctx.stroke();
+          }
+        }
+      } else {
+        ctx.lineWidth=2; ctx.strokeStyle='rgba(199,210,224,0.6)';
+        ctx.beginPath();
+        for(let i=0;i<=N;i++){const r=r0+(R-r0)*i/N;const p=bladePt(r,-0.5,ph);const s=project(p[0],p[1],p[2]);i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y);}
+        for(let i=N;i>=0;i--){const r=r0+(R-r0)*i/N;const p=bladePt(r,0.5,ph);const s=project(p[0],p[1],p[2]);ctx.lineTo(s.x,s.y);}
+        ctx.closePath(); ctx.stroke();
+      }
+    }
+
+    const hub = project(0,0,0);
+    ctx.fillStyle='#1a2635'; ctx.strokeStyle='rgba(56,214,208,0.5)'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(hub.x,hub.y, S*0.05, 0, 2*Math.PI); ctx.fill(); ctx.stroke();
+  }
+
+  function updateReadouts(){
+    document.getElementById('rJ').textContent = state.J.toFixed(2);
+    document.getElementById('rB').textContent = (state.N*state.M);
+    const beta = Math.atan(state.J/Math.PI) * 180/Math.PI;
+    document.getElementById('rBeta').innerHTML = beta.toFixed(1)+'<small>°</small>';
+    document.getElementById('rAdv').innerHTML = (state.J*2).toFixed(2)+'<small>·D</small>';
+    document.getElementById('hud').textContent =
+      `Ω ${(state.rpm*100|0)}% · B ${state.B} · mřížka ${state.N}×${state.M}`;
+  }
+
+  let last=0;
+  function frame(t){
+    const dt = last? Math.min(0.05,(t-last)/1000) : 0; last=t;
+    if(!reduce) state.phase += dt * state.rpm * 1.7;
+    drawScene();
+    requestAnimationFrame(frame);
+  }
+
+  const bind=(id,fn)=>{const el=document.getElementById(id);el.addEventListener('input',()=>fn(el));return el;};
+  bind('sJ',el=>{state.J=+el.value; document.getElementById('oJ').textContent=state.J.toFixed(2); updateReadouts();});
+  bind('sN',el=>{state.N=+el.value; document.getElementById('oN').textContent=state.N; updateReadouts();});
+  bind('sM',el=>{state.M=+el.value; document.getElementById('oM').textContent=state.M; updateReadouts();});
+  bind('sRpm',el=>{state.rpm=+el.value; document.getElementById('oRpm').textContent=state.rpm.toFixed(1)+'×'; updateReadouts();});
+
+  document.getElementById('blades').addEventListener('click',e=>{
+    const btn=e.target.closest('button'); if(!btn) return;
+    state.B=+btn.dataset.b;
+    [...e.currentTarget.children].forEach(c=>c.setAttribute('aria-pressed', c===btn));
+    updateReadouts();
+  });
+
+  document.getElementById('toggles').addEventListener('click',e=>{
+    const btn=e.target.closest('button'); if(!btn) return;
+    const on = btn.getAttribute('aria-pressed')!=='true';
+    btn.setAttribute('aria-pressed', on);
+    state[btn.dataset.t]=on;
+  });
+
+  window.addEventListener('resize', resize);
+  resize(); updateReadouts();
+  if(reduce){ drawScene(); } else { requestAnimationFrame(frame); }
+})();
+</script>
+</body>
+</html>

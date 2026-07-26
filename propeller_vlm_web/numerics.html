@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numerika — indukované rychlosti, integrace úplavu, matice</title>
+<style>
+  :root{
+    --ink:#0A1018; --panel:#121B29; --line:#22344A; --line-soft:#1A2839;
+    --txt:#C7D2E0; --txt-dim:#8195AD; --txt-faint:#5C6E86;
+    --cyan:#38D6D0; --cyan-deep:#1C7E86; --amber:#F6A93B; --amber-deep:#A9701C;
+    --green:#7FD98A;
+    --mono: ui-monospace,"SF Mono","JetBrains Mono","Cascadia Mono",Menlo,Consolas,monospace;
+    --sans: ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  .wrap{
+    background:
+      radial-gradient(1100px 640px at 82% -6%, #12283a 0%, rgba(18,40,58,0) 55%),
+      radial-gradient(820px 560px at 4% 106%, #131f16 0%, rgba(19,31,22,0) 60%),
+      var(--ink);
+    color:var(--txt);font-family:var(--sans);line-height:1.68;min-height:100vh;
+    padding:clamp(18px,4vw,54px);
+  }
+  .shell{max-width:840px;margin:0 auto}
+
+  .nav{display:flex;gap:8px;align-items:center;margin:0 0 40px;flex-wrap:wrap;
+    font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+  .nav .brand{color:var(--txt-dim);margin-right:auto;letter-spacing:.24em;display:flex;align-items:center;gap:9px}
+  .nav .brand b{color:var(--cyan);font-weight:400}
+  .nav a{color:var(--txt-faint);text-decoration:none;padding:7px 13px;border:1px solid var(--line-soft);
+    border-radius:8px;transition:.15s}
+  .nav a:hover{color:var(--txt);border-color:var(--cyan-deep)}
+  .nav a[aria-current=page]{color:var(--cyan);border-color:var(--cyan);background:#0d1c22}
+
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--cyan);display:flex;align-items:center;gap:12px;margin:0 0 16px}
+  .eyebrow::before{content:"";width:26px;height:1px;background:var(--cyan);opacity:.7}
+  h1{font-weight:760;letter-spacing:-.02em;text-wrap:balance;font-size:clamp(28px,5vw,50px);
+    line-height:1.04;margin:0 0 16px}
+  h1 .thin{color:var(--txt-dim);font-weight:400}
+  .lede{font-size:clamp(15px,1.6vw,18px);color:var(--txt-dim);margin:0 0 8px}
+  .lede b{color:var(--txt);font-weight:600}
+
+  h2{font-size:clamp(21px,3vw,28px);font-weight:720;letter-spacing:-.015em;
+    margin:20px 0 6px;text-wrap:balance}
+  .kicker{font-family:var(--mono);font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--txt-faint);margin:52px 0 0}
+  h3{font-size:17px;font-weight:640;letter-spacing:-.01em;margin:28px 0 4px;color:var(--txt)}
+  p{margin:14px 0;max-width:68ch}
+  p b{color:var(--txt)}
+  em{color:var(--cyan);font-style:normal}
+  code{font-family:var(--mono);font-size:.9em;color:var(--amber);background:#0b1119;
+    padding:1px 5px;border-radius:4px;border:1px solid var(--line-soft)}
+
+  .eq{font-family:var(--mono);font-size:14px;color:var(--amber);background:#0b1119;
+    border:1px solid var(--line-soft);border-left:2px solid var(--amber-deep);border-radius:8px;
+    padding:13px 16px;margin:16px 0;overflow-x:auto;white-space:nowrap;line-height:1.8}
+  .eq .c{color:var(--txt-faint);white-space:pre}
+
+  .code{font-family:var(--mono);font-size:13px;line-height:1.62;color:var(--txt);
+    background:#0a1017;border:1px solid var(--line-soft);border-radius:12px;
+    padding:16px 18px;margin:20px 0;overflow-x:auto;white-space:pre}
+  .code .k{color:#7F9CF5}   /* keyword */
+  .code .f{color:#38D6D0}   /* function */
+  .code .n{color:#F6A93B}   /* number/var accent */
+  .code .s{color:#7FD98A}   /* string-ish */
+  .code .c{color:#5C6E86}   /* comment */
+
+  figure{margin:26px 0;border:1px solid var(--line-soft);border-radius:14px;background:#0c1420;overflow:hidden}
+  figure svg{display:block;width:100%;height:auto;background:linear-gradient(180deg,#0e1826,#0b131e)}
+  figcaption{font-family:var(--mono);font-size:12px;color:var(--txt-faint);letter-spacing:.04em;
+    padding:12px 16px;border-top:1px solid var(--line-soft)}
+  figcaption b{color:var(--txt-dim)}
+
+  .cmp{width:100%;border-collapse:collapse;margin:20px 0;font-size:14px;
+    border:1px solid var(--line-soft);border-radius:12px;overflow:hidden}
+  .cmp th,.cmp td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .cmp thead th{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--txt-faint);background:#0c1420}
+  .cmp tbody th{font-weight:600;color:var(--txt-dim);font-size:13.5px}
+  .cmp td.a{color:var(--cyan)} .cmp td.b{color:var(--txt-dim)}
+  .cmp tr:last-child th,.cmp tr:last-child td{border-bottom:none}
+
+  .callout{border-left:2px solid var(--cyan-deep);padding:2px 0 2px 18px;margin:22px 0;
+    color:var(--txt-dim);font-size:14.5px}
+  .callout b{color:var(--txt)}
+
+  footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--line-soft);
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--txt-faint);
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  footer a{color:var(--cyan);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="shell">
+
+  <nav class="nav">
+    <span class="brand"><b>◆</b> Propeller · VLM</span>
+    <a href="/">Vizualizace</a>
+    <a href="/theory.html">Teorie</a>
+    <a href="/solver.html">Řešič</a>
+    <a href="/scenarios.html">Scénáře</a>
+    <a href="/ga.html">Genetika</a>
+    <a href="/numerics.html" aria-current="page">Numerika</a>
+  </nav>
+
+  <p class="eyebrow">Numerické jádro</p>
+  <h1>Numerika — indukované rychlosti, integrace úplavu, <span class="thin">matice</span></h1>
+  <p class="lede">Jak vrtule <b>indukuje rychlosti</b> (axiální + swirl), jak se <b>integruje úplav</b> podél šroubovice (Biot–Savart po složkách), proč jsou vlivové koeficienty <b>jedna matice</b>, a jaké <b>numerické metody integrace</b> to celé nesou — od součtu segmentů přes Gauss–Legendre po Romberga, s validací proti Adkins &amp; Liebeck 1994.</p>
+
+  <!-- ===================== 01 — DVĚ RYCHLOSTI ===================== -->
+  <p class="kicker">01 — Indukované rychlosti</p>
+  <h2>Dvě podstatné složky indukce</h2>
+  <p>Vrtule vnáší do proudu dvě podstatné složky rychlosti (plus malou <b>radiální</b>, kterou zpravidla zanedbáváme):</p>
+  <p><b>Axiální</b> — urychlení proudu skrz disk. Tahle složka <em>dělá TAH</em>. <b>Tangenciální (swirl)</b> — rozvíření proudu za vrtulí ve směru otáčení. Tahle složka <em>dělá MOMENT</em> (a je to ztráta energie unesená do úplavu).</p>
+  <p>BEMT je má explicitně jako <b>interferenční faktory</b>: axiální indukce = `a·Va`, tangenciální indukce = `a'·Ωr`. VLM je nemá jako faktory — vypadnou z Biot–Savartova úplavu jako složky jednoho indukovaného vektoru.</p>
+
+  <table class="cmp">
+    <thead><tr><th>r/R (Adkinsův list)</th><th>axiální [m/s]</th><th>tangenciální (swirl) [m/s]</th></tr></thead>
+    <tbody>
+      <tr><th>0.20 (kořen)</th><td class="a">2.30</td><td class="b">2.94</td></tr>
+      <tr><th>0.50</th><td class="a">4.09</td><td class="b">2.06</td></tr>
+      <tr><th>0.70</th><td class="a">3.27</td><td class="b">1.17</td></tr>
+      <tr><th>0.98 (špička)</th><td class="a">2.30</td><td class="b">0.58</td></tr>
+    </tbody>
+  </table>
+  <p class="callout"><b>Swirl je nejvyšší u kořene</b> a k špičce klesá — u kořene je obvodová rychlost `Ωr` malá, takže i mírná tangenciální indukce znamená velké rozvíření. Axiální složka naopak kulminuje kolem poloviny rozpětí, kde list nejvíc pracuje.</p>
+
+  <!-- ===================== 02 — INTEGRACE ÚPLAVU ===================== -->
+  <p class="kicker">02 — Integrace úplavu</p>
+  <h2>Biot–Savart podél šroubovice</h2>
+  <p>Indukovaná rychlost v bodě `P` od volného víru = <b>křivkový integrál Biot–Savarta</b> podél celé šroubovicové stopy, parametrizované úhlem úplavu `ψ`:</p>
+  <div class="eq">v(P) = (Γ/4π) ∫ dl × r / |r|³ dψ</div>
+  <p>Klíčové pro implementaci: je to sice <b>vektorový</b> integrál, ale <b>každá jeho složka je vlastní skalární integrál</b> přes tutéž spirálu — počítají se nezávisle:</p>
+  <div class="eq">v_x = (Γ/4π) ∫ (dl×r)_x / |r|³ dψ<span class="c">      </span>v_y = … <span class="c">(_y)</span><span class="c">      </span>v_z = … <span class="c">(_z)</span></div>
+  <p>Náš VLM nepočítá tři skaláry zvlášť numerickou kvadraturou — počítá <b>rovnou celý vektor po rovných segmentech</b>, kde na každé úsečce je Biot–Savart znám <b>uzavřeně (piecewise-analyticky)</b>. Šroubovice rozsekaná na segmenty po `Δψ` má chybu řádu <b>O(Δψ²)</b>.</p>
+
+  <div class="code"><span class="c">// Biot-Savart pro rovnou vírovou úsečku a->b, jednotková Γ; vrací CELÝ vektor.</span>
+<span class="k">inline</span> Vec3 <span class="f">segment_vel</span>(<span class="k">const</span> Vec3&amp; p, <span class="k">const</span> Vec3&amp; a, <span class="k">const</span> Vec3&amp; b) {
+    <span class="k">const</span> Vec3 r1 = p - a, r2 = p - b, r0 = b - a;
+    <span class="k">const</span> Vec3 cr = <span class="f">cross</span>(r1, r2);
+    <span class="k">const</span> <span class="k">double</span> c2 = <span class="f">norm2</span>(cr);
+    <span class="k">const</span> <span class="k">double</span> n1 = <span class="f">norm</span>(r1), n2 = <span class="f">norm</span>(r2);
+    <span class="k">if</span> (c2 &lt; eps || n1 &lt; eps || n2 &lt; eps) <span class="k">return</span> {};   <span class="c">// desingularizace</span>
+    <span class="k">const</span> <span class="k">double</span> coeff = <span class="f">dot</span>(r0, r1/n1 - r2/n2) / (<span class="n">4.0</span>*PI*c2);
+    <span class="k">return</span> cr * coeff;                              <span class="c">// v_ij jako 3-vektor</span>
+}</div>
+  <p>Celé volné vlákno = součet segmentů: `horseshoe_vel` prostě sečte `segment_vel` přes všechny úsečky polyčáry úplavu — tím je křivkový integrál numericky vyhodnocen.</p>
+
+  <!-- ===================== 03 — JEDNA MATICE ===================== -->
+  <p class="kicker">03 — Vlivové koeficienty</p>
+  <h2>Tři složky, jedna matice</h2>
+  <p>Pro sestavení soustavy nepotřebujeme celý indukovaný vektor — potřebujeme jen jeho <b>normálovou složku</b> (podmínka neprůtoku panelu). Díky linearitě skalárního součinu se tři složkové integrály <b>sbalí projekcí do jednoho skaláru</b> na koeficient:</p>
+  <div class="eq">∫(v·n) = (∫v)·n<span class="c">        </span>⇒<span class="c">        </span>A_ij = v_ij · n_i</div>
+  <p>Proto je matice <b>JEDNA</b> soustava `N×N`: jedna neznámá `Γ` na panel a jedna rovnice neprůtoku na panel. Ty dvě (respektive tři) rychlosti nejsou samostatné neznámé ani samostatné rovnice — jsou to <b>složky jednoho vektoru</b>, projektované do normály. <b>Nepřidávají řádky ani sloupce.</b></p>
+
+  <div class="code"><span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {                 <span class="c">// i = kontrolní bod (řádek)</span>
+    <span class="k">const</span> Panel&amp; pi = mesh.panels[i];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; ++j) {             <span class="c">// j = podkova panelu j (sloupec)</span>
+        <span class="k">const</span> Vec3 v = <span class="f">horseshoe_vel</span>(pi.cp, mesh.panels[j].filament);
+        A[i*n + j] = <span class="f">dot</span>(v, pi.normal);     <span class="c">// A_ij = v_ij · n_i  (projekce → skalár)</span>
+    }
+    b[i] = -<span class="f">dot</span>(<span class="f">onset</span>(pi.cp, op), pi.normal);   <span class="c">// pravá strana: neprůtok</span>
+}
+<span class="k">return</span> <span class="f">solve_linear</span>(A, b, n);                <span class="c">// A · Γ = b   →   Γ</span></div>
+
+  <table class="cmp">
+    <thead><tr><th></th><th>VLM (vírová mříž)</th><th>BEMT (elementární teorie)</th></tr></thead>
+    <tbody>
+      <tr><th>neznámé</th><td class="a">Γ na panel</td><td class="b">a, a' na prstenec</td></tr>
+      <tr><th>rovnice</th><td class="a">neprůtok na panel</td><td class="b">axiální + moment na prstenec</td></tr>
+      <tr><th>soustava</th><td class="a"><b>1 matice N×N</b></td><td class="b"><b>žádná matice</b> (lokální iterace)</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ===================== 04 — VLM vs BEMT + LISTY ===================== -->
+  <p class="kicker">04 — Více listů</p>
+  <h2>VLM vs BEMT a vliv dalších listů</h2>
+  <p><b>VLM</b> řeší <b>globální soustavu</b>. Ostatní listy jsou prostě <b>další panely v téže matici</b> — jejich vzájemný vliv sedí v <b>mimodiagonálních blocích</b>. Šroubovice se proplétají a <b>blade-blade interakce vyjde automaticky</b>, bez zvláštního modelu. Listy se generují otočením o fázi:</p>
+  <div class="eq"><span class="k">for</span> b <span class="k">in</span> 0..B:   φ₀ = 2π·b/B<span class="c">     </span><span class="c">// fáze b-tého listu i jeho úplavu</span></div>
+  <p><b>BEMT</b> nemá jednotlivé úplavy vůbec. Počet listů `B` vstupuje jen skrz <b>soliditu</b> a <b>Prandtlův tip-loss</b> `F`, který zohlední konečný počet listů (mezi listy proud „uteče"):</p>
+  <div class="eq">σ = B·c / (2πr)<span class="c">        </span>f = (B/2)(1−ξ)/sinφ<span class="c">        </span>F = (2/π)·arccos(e^−f)</div>
+
+  <!-- ===================== 05 — METODY INTEGRACE ===================== -->
+  <p class="kicker">05 — Metody integrace</p>
+  <h2>Tři přístupy k ∫</h2>
+  <p>V solveru se integruje na několika místech, a ne vždy stejně. Tři použité přístupy:</p>
+
+  <h3>Součet segmentů (piecewise-analyticky, řád 2)</h3>
+  <p>Náš VLM úplav. Integrand `1/|r|³` je po rovné úsečce znám <b>uzavřeně</b> (Biot–Savart pro úsečku), takže „kvadratura" je součet analytických příspěvků segmentů. Chyba klesá jako `O(Δψ²)` s jemnějším dělením spirály.</p>
+
+  <h3>Gauss–Legendre (uzly = kořeny Legendre)</h3>
+  <p>Spojitá kvadratura vysokého řádu: <b>přesná do polynomu stupně 2n−1</b>. Pár uzlů zvládne to, na co trapéz potřebuje stovky. Používáme ji na <b>spanwise integraci T a Q v BEMT</b> (integrand je hladký po rozpětí).</p>
+  <div class="code"><span class="c">// uzly x_i = kořeny P_n, váhy w_i; integrál ≈ Σ w_i·f(x_i)</span>
+<span class="k">inline</span> <span class="k">void</span> <span class="f">gauss_legendre</span>(<span class="k">int</span> n, vector&lt;<span class="k">double</span>&gt;&amp; x, vector&lt;<span class="k">double</span>&gt;&amp; w) {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">double</span> xi = <span class="f">cos</span>(PI*(i+<span class="n">0.75</span>)/(n+<span class="n">0.5</span>));   <span class="c">// odhad kořene i</span>
+        <span class="k">double</span> p1, dp;
+        <span class="k">for</span> (<span class="k">int</span> it = <span class="n">0</span>; it &lt; <span class="n">100</span>; ++it) {          <span class="c">// Newton na P_n</span>
+            <span class="k">double</span> p0 = <span class="n">1.0</span>; p1 = xi;              <span class="c">// P_0, P_1</span>
+            <span class="k">for</span> (<span class="k">int</span> k = <span class="n">2</span>; k &lt;= n; ++k) {          <span class="c">// Legendreova rekurence</span>
+                <span class="k">double</span> p2 = ((<span class="n">2</span>*k-<span class="n">1</span>)*xi*p1 - (k-<span class="n">1</span>)*p0)/k;
+                p0 = p1; p1 = p2;
+            }
+            dp = n*(xi*p1 - p0)/(xi*xi - <span class="n">1.0</span>);      <span class="c">// P_n'</span>
+            xi -= p1/dp;                             <span class="c">// Newtonův krok</span>
+        }
+        x[i] = xi;  w[i] = <span class="n">2.0</span>/((<span class="n">1</span>-xi*xi)*dp*dp);
+    }
+}</div>
+
+  <h3>Romberg (trapéz + Richardsonova extrapolace)</h3>
+  <p>Trapéz při `h`, `h/2`, `h/4`, … a <b>Richardsonova extrapolace</b>, která postupně ruší chybové členy `h²`, `h⁴`, `h⁶`, … Z lineárně přesného trapézu se stane rychle konvergující schéma.</p>
+  <div class="code"><span class="c">// Trapéz při h, h/2, h/4 … + Richardsonova extrapolace (ruší h^2, h^4, …).</span>
+<span class="k">template</span> &lt;<span class="k">class</span> F&gt;
+<span class="k">double</span> <span class="f">romberg</span>(F f, <span class="k">double</span> a, <span class="k">double</span> b, <span class="k">long</span>&amp; evals, <span class="k">int</span> maxk=<span class="n">18</span>, <span class="k">double</span> tol=<span class="n">1e-9</span>) {
+    vector&lt;vector&lt;<span class="k">double</span>&gt;&gt; R(maxk, vector&lt;<span class="k">double</span>&gt;(maxk, <span class="n">0.0</span>));
+    <span class="k">double</span> h = b - a;
+    R[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">0.5</span>*h*(<span class="f">f</span>(a) + <span class="f">f</span>(b)); evals += <span class="n">2</span>;         <span class="c">// trapéz na celém [a,b]</span>
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; maxk; ++k) {
+        h *= <span class="n">0.5</span>;
+        <span class="k">double</span> sum = <span class="n">0.0</span>;
+        <span class="k">const</span> <span class="k">long</span> n = <span class="n">1L</span> &lt;&lt; (k-<span class="n">1</span>);
+        <span class="k">for</span> (<span class="k">long</span> i = <span class="n">1</span>; i &lt;= n; ++i) { sum += <span class="f">f</span>(a + (<span class="n">2</span>*i-<span class="n">1</span>)*h); ++evals; } <span class="c">// nové půlící body</span>
+        R[k][<span class="n">0</span>] = <span class="n">0.5</span>*R[k-<span class="n">1</span>][<span class="n">0</span>] + h*sum;                <span class="c">// zjemněný trapéz</span>
+        <span class="k">double</span> p4 = <span class="n">1.0</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= k; ++j) {                   <span class="c">// Richardsonova extrapolace</span>
+            p4 *= <span class="n">4.0</span>;
+            R[k][j] = R[k][j-<span class="n">1</span>] + (R[k][j-<span class="n">1</span>] - R[k-<span class="n">1</span>][j-<span class="n">1</span>])/(p4 - <span class="n">1.0</span>);
+        }
+        <span class="k">if</span> (k &gt;= <span class="n">4</span> &amp;&amp; <span class="f">fabs</span>(R[k][k] - R[k-<span class="n">1</span>][k-<span class="n">1</span>]) &lt; tol) <span class="k">return</span> R[k][k];
+    }
+    <span class="k">return</span> R[maxk-<span class="n">1</span>][maxk-<span class="n">1</span>];
+}</div>
+
+  <p class="callout"><b>Validace Rombergu</b> (skutečné výsledky solveru): <br>
+  `∫₀^π sin x = 2` → err <b>9e-16</b>&nbsp; · &nbsp;`∫₀^1 4/(1+x²) = π` → err <b>7e-14</b>&nbsp; · &nbsp;`∫₀^1 sin(x)/x = Si(1)` → err <b>2e-15</b> (odstranitelná singularita — v nule vracíme <b>limitu 1</b>, ne dělení nulou). <br>
+  Biot–Savart na vírovém prstenci (přesně `v_z = Γ/2R = 0.5`): Romberg dá <b>0.50000000</b> na pouhých <b>17 vyhodnocení</b>, zatímco 2000 rovných segmentů skončí na err <b>4e-7</b>.</p>
+
+  <p class="callout"><b>Pozor na near-field pík.</b> Blízko vlákna má `1/r³` (a stejně tak `sin(x)/x` u nuly) ostrý pík — <b>Gauss i Romberg tam konvergují pomalu</b>. Řešení: <b>jádro víru</b> `1/(r²+r_c²)^{3/2}` (Lamb–Oseen desingularizace) nebo alespoň drobné `r_c = 1e-6` jako pojistka proti dělení nulou.</p>
+
+  <!-- ===================== 06 — VALIDACE ===================== -->
+  <p class="kicker">06 — Validace</p>
+  <h2>Proti Adkins &amp; Liebeck 1994</h2>
+  <p>Referenční příklad z článku Adkins &amp; Liebeck (2 listy, `D = 1.75 m`, NACA 4415, `110 mph`, `2400 rpm`): referenční <b>tah 923 N</b>, účinnost <b>η 0.870</b>. Naše dva modely proti tomu:</p>
+
+  <table class="cmp">
+    <thead><tr><th>metoda</th><th>η</th><th>tah [N]</th><th>poznámka</th></tr></thead>
+    <tbody>
+      <tr><th>Paper (ref)</th><td class="b">0.870</td><td class="b">923</td><td class="b">Adkins &amp; Liebeck 1994</td></tr>
+      <tr><th>Náš BEMT</th><td class="a">0.886</td><td class="a">755</td><td class="b">η +1.9 %, tah −18 % (limit = přibližná polára)</td></tr>
+      <tr><th>Náš VLM</th><td class="a">0.833</td><td class="a">519</td><td class="b">předepsaný úplav, chybí self-konzistentní indukce</td></tr>
+    </tbody>
+  </table>
+  <p>Jádro BEMT je Adkinsova iterace faktorů `a, a'` s Prandtlovým `F` — přímo metoda z článku:</p>
+  <div class="code"><span class="k">double</span> a = <span class="n">0.0</span>, ap = <span class="n">0.0</span>, phi = <span class="f">atan2</span>(Va, Om*r);
+<span class="k">for</span> (<span class="k">int</span> it = <span class="n">0</span>; it &lt; <span class="n">200</span>; ++it) {
+    <span class="k">const</span> <span class="k">double</span> alpha = beta - phi;
+    cl = af.<span class="f">cl</span>(alpha);  <span class="k">double</span> cd = af.<span class="f">cd</span>(cl);
+    Cy = cl*<span class="f">cos</span>(phi) - cd*<span class="f">sin</span>(phi);              <span class="c">// ve směru tahu   (eq 24)</span>
+    Cx = cl*<span class="f">sin</span>(phi) + cd*<span class="f">cos</span>(phi);              <span class="c">// ve směru momentu</span>
+    <span class="k">const</span> <span class="k">double</span> ftip = <span class="n">0.5</span>*B*(<span class="n">1</span>-xi)/<span class="f">sin</span>(phi_t);   <span class="c">// Adkins eq. 19</span>
+    <span class="k">double</span> F = (<span class="n">2</span>/PI)*<span class="f">acos</span>(<span class="f">min</span>(<span class="n">1.0</span>, <span class="f">exp</span>(-ftip)));  <span class="c">// tip-loss (eq 18)</span>
+    <span class="k">const</span> <span class="k">double</span> K  = Cy/(<span class="n">4</span>*<span class="f">sin</span>(phi)*<span class="f">sin</span>(phi));         <span class="c">// eq 24a</span>
+    <span class="k">const</span> <span class="k">double</span> Kp = Cx/(<span class="n">4</span>*<span class="f">cos</span>(phi)*<span class="f">sin</span>(phi));         <span class="c">// eq 24b</span>
+    a  = sigma*K  / (F - sigma*K);               <span class="c">// eq 23a</span>
+    ap = sigma*Kp / (F + sigma*Kp);              <span class="c">// eq 23b</span>
+    <span class="k">const</span> <span class="k">double</span> phi_new = <span class="f">atan2</span>(Va*(<span class="n">1</span>+a), Om*r*(<span class="n">1</span>-ap)); <span class="c">// eq 25</span>
+    <span class="k">if</span> (<span class="f">fabs</span>(phi_new - phi) &lt; <span class="n">1e-8</span>) <span class="k">break</span>;
+    phi = phi_new;
+}
+W = Va*(<span class="n">1</span>+a)/<span class="f">sin</span>(phi);
+T += <span class="n">0.5</span>*rho*W*W * B*c*Cy * wq;                     <span class="c">// eq 22a, Gauss-integrace přes rozpětí</span></div>
+  <p class="callout"><b>Proč VLM podstřeluje tah nejvíc:</b> běží s <b>předepsaným (rigidním) úplavem</b> — nedopočítává si self-konzistentní indukci ani kontrakci šroubovice. BEMT má naopak indukci přímo v neznámých `a, a'`, takže sedí líp; jeho zbytkový rozdíl v tahu je hlavně z <b>přibližné poláry</b> NACA 4415. Doiterovaný (volný) úplav je proto další krok roadmapy VLM.</p>
+
+  <footer>
+    <span>PROPELLER · VLM · NUMERIKA</span>
+    <span><a href="/ga.html">← genetika</a> &nbsp;·&nbsp; <a href="/solver.html">řešič →</a></span>
+  </footer>
+
+</div>
+</div>
+</body>
+</html>

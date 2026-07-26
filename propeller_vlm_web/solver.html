@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Řešič — sestavení matice, integrace &amp; wake</title>
+<style>
+  :root{
+    --ink:#0A1018; --panel:#121B29; --line:#22344A; --line-soft:#1A2839;
+    --txt:#C7D2E0; --txt-dim:#8195AD; --txt-faint:#5C6E86;
+    --cyan:#38D6D0; --cyan-deep:#1C7E86; --amber:#F6A93B; --amber-deep:#A9701C;
+    --green:#7FD98A;
+    --mono: ui-monospace,"SF Mono","JetBrains Mono","Cascadia Mono",Menlo,Consolas,monospace;
+    --sans: ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  .wrap{
+    background:
+      radial-gradient(1100px 640px at 82% -6%, #12283a 0%, rgba(18,40,58,0) 55%),
+      radial-gradient(820px 560px at 4% 106%, #131f16 0%, rgba(19,31,22,0) 60%),
+      var(--ink);
+    color:var(--txt);font-family:var(--sans);line-height:1.68;min-height:100vh;
+    padding:clamp(18px,4vw,54px);
+  }
+  .shell{max-width:840px;margin:0 auto}
+
+  .nav{display:flex;gap:8px;align-items:center;margin:0 0 40px;flex-wrap:wrap;
+    font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+  .nav .brand{color:var(--txt-dim);margin-right:auto;letter-spacing:.24em;display:flex;align-items:center;gap:9px}
+  .nav .brand b{color:var(--cyan);font-weight:400}
+  .nav a{color:var(--txt-faint);text-decoration:none;padding:7px 13px;border:1px solid var(--line-soft);
+    border-radius:8px;transition:.15s}
+  .nav a:hover{color:var(--txt);border-color:var(--cyan-deep)}
+  .nav a[aria-current=page]{color:var(--cyan);border-color:var(--cyan);background:#0d1c22}
+
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--cyan);display:flex;align-items:center;gap:12px;margin:0 0 16px}
+  .eyebrow::before{content:"";width:26px;height:1px;background:var(--cyan);opacity:.7}
+  h1{font-weight:760;letter-spacing:-.02em;text-wrap:balance;font-size:clamp(28px,5vw,50px);
+    line-height:1.04;margin:0 0 16px}
+  h1 .thin{color:var(--txt-dim);font-weight:400}
+  .lede{font-size:clamp(15px,1.6vw,18px);color:var(--txt-dim);margin:0 0 8px}
+  .lede b{color:var(--txt);font-weight:600}
+
+  h2{font-size:clamp(21px,3vw,28px);font-weight:720;letter-spacing:-.015em;
+    margin:20px 0 6px;text-wrap:balance}
+  .kicker{font-family:var(--mono);font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--txt-faint);margin:52px 0 0}
+  h3{font-size:17px;font-weight:640;letter-spacing:-.01em;margin:28px 0 4px;color:var(--txt)}
+  p{margin:14px 0;max-width:68ch}
+  p b{color:var(--txt)}
+  em{color:var(--cyan);font-style:normal}
+  code{font-family:var(--mono);font-size:.9em;color:var(--amber);background:#0b1119;
+    padding:1px 5px;border-radius:4px;border:1px solid var(--line-soft)}
+
+  .eq{font-family:var(--mono);font-size:14px;color:var(--amber);background:#0b1119;
+    border:1px solid var(--line-soft);border-left:2px solid var(--amber-deep);border-radius:8px;
+    padding:13px 16px;margin:16px 0;overflow-x:auto;white-space:nowrap;line-height:1.8}
+  .eq .c{color:var(--txt-faint);white-space:pre}
+
+  .code{font-family:var(--mono);font-size:13px;line-height:1.62;color:var(--txt);
+    background:#0a1017;border:1px solid var(--line-soft);border-radius:12px;
+    padding:16px 18px;margin:20px 0;overflow-x:auto;white-space:pre}
+  .code .k{color:#7F9CF5}   /* keyword */
+  .code .f{color:#38D6D0}   /* function */
+  .code .n{color:#F6A93B}   /* number/var accent */
+  .code .s{color:#7FD98A}   /* string-ish */
+  .code .c{color:#5C6E86}   /* comment */
+
+  figure{margin:26px 0;border:1px solid var(--line-soft);border-radius:14px;background:#0c1420;overflow:hidden}
+  figure svg{display:block;width:100%;height:auto;background:linear-gradient(180deg,#0e1826,#0b131e)}
+  figcaption{font-family:var(--mono);font-size:12px;color:var(--txt-faint);letter-spacing:.04em;
+    padding:12px 16px;border-top:1px solid var(--line-soft)}
+  figcaption b{color:var(--txt-dim)}
+
+  .cmp{width:100%;border-collapse:collapse;margin:20px 0;font-size:14px;
+    border:1px solid var(--line-soft);border-radius:12px;overflow:hidden}
+  .cmp th,.cmp td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .cmp thead th{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--txt-faint);background:#0c1420}
+  .cmp tbody th{font-weight:600;color:var(--txt-dim);font-size:13.5px}
+  .cmp td.a{color:var(--cyan)} .cmp td.b{color:var(--txt-dim)}
+  .cmp tr:last-child th,.cmp tr:last-child td{border-bottom:none}
+
+  .callout{border-left:2px solid var(--cyan-deep);padding:2px 0 2px 18px;margin:22px 0;
+    color:var(--txt-dim);font-size:14.5px}
+  .callout b{color:var(--txt)}
+
+  footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--line-soft);
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--txt-faint);
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  footer a{color:var(--cyan);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="shell">
+
+  <nav class="nav">
+    <span class="brand"><b>◆</b> Propeller · VLM</span>
+    <a href="/">Vizualizace</a>
+    <a href="/theory.html">Teorie</a>
+    <a href="/solver.html" aria-current="page">Řešič</a>
+    <a href="/scenarios.html">Scénáře</a>
+    <a href="/ga.html">Genetika</a>
+    <a href="/numerics.html">Numerika</a>
+  </nav>
+
+  <p class="eyebrow">Numerika řešiče</p>
+  <h1>Sestavení matice, integrace <span class="thin">&amp; wake</span></h1>
+  <p class="lede">Od geometrie panelů k číslům: jak se <b>plní matice A</b> (dvojitá smyčka + Biot–Savart), jak se <b>integruje úplav</b> (šroubovice na segmenty) a <b>síly</b> (Kutta–Joukowski po rozpětí), a jak se <b>zachází s wake</b> — předepsaným i volným.</p>
+
+  <!-- ===================== MATICE ===================== -->
+  <p class="kicker">01 — Assembly</p>
+  <h2>Sestavení matice A — krok po kroku</h2>
+  <p>Každý panel má <b>podkovový vír</b> (horseshoe): vázaný segment na ¼ hloubky + dvě volná vlákna, která jdou po úplavu do nekonečna (u vrtule po šroubovici). Neznámá je jeho síla `Γⱼ`. Matice se plní <b>dvojitou smyčkou přes panely</b> — řádek = kontrolní bod, sloupec = vír.</p>
+
+  <div class="code"><span class="c"># N panelů (přes všechny listy). A je N×N, b je N.</span>
+<span class="k">for</span> i <span class="k">in</span> range(N):              <span class="c"># i = kontrolní bod (¾ hloubky panelu i)</span>
+    cp, n = control_point[i], normal[i]
+    <span class="k">for</span> j <span class="k">in</span> range(N):          <span class="c"># j = podkova panelu j, jednotková Γ=1</span>
+        v = <span class="f">horseshoe_vel</span>(cp, panel[j], gamma=<span class="n">1.0</span>)
+        A[i, j] = <span class="f">dot</span>(v, n)     <span class="c"># vliv víru j do normály bodu i</span>
+    b[i] = -<span class="f">dot</span>(V_inf + <span class="f">cross</span>(Omega, cp), n)  <span class="c"># náběžný proud</span>
+
+Gamma = <span class="f">solve</span>(A, b)               <span class="c"># A · Γ = b   →   Γ</span></div>
+
+  <h3>Jádro — rychlost od jedné podkovy</h3>
+  <p>Podkova = 3 (nebo víc) rovných vírových segmentů. Rychlost je jejich součet přes Biot–Savart pro <b>konečnou úsečku</b>:</p>
+  <div class="eq">v = (Γ/4π) · (r₁×r₂)/|r₁×r₂|² · [ r̂₀·(r̂₁ − r̂₂) ]</div>
+
+  <div class="code"><span class="k">def</span> <span class="f">segment_vel</span>(p, a, b, gamma):     <span class="c"># úsečka a→b, bod p</span>
+    r1, r2 = p - a, p - b
+    r0 = b - a
+    cross = <span class="f">cross</span>(r1, r2)
+    c2 = <span class="f">dot</span>(cross, cross)
+    <span class="k">if</span> c2 &lt; eps: <span class="k">return</span> <span class="n">0</span>       <span class="c"># bod leží na vlákně → vynech (desingularizace)</span>
+    k = gamma/(<span class="n">4</span>*pi) * <span class="f">dot</span>(r0, r1/|r1| - r2/|r2|) / c2
+    <span class="k">return</span> k * cross
+
+<span class="k">def</span> <span class="f">horseshoe_vel</span>(p, panel, gamma):
+    v  = <span class="f">segment_vel</span>(p, panel.bound_a, panel.bound_b, gamma)   <span class="c"># vázaný ¼-chord</span>
+    v += <span class="f">segment_vel</span>(p, panel.bound_b, panel.wake_b[0], gamma)  <span class="c"># trailing →</span>
+    v += <span class="f">segment_vel</span>(p, panel.wake_a[0], panel.bound_a, gamma)  <span class="c"># trailing ←</span>
+    <span class="k">return</span> v</div>
+
+  <p class="callout"><b>Diagonála A[i,i]</b> = vlastní vliv panelu (vír ¼ na kontrolní bod ¾ téhož panelu) — proto je systém dobře podmíněný. <b>Desingularizace</b> (vynechání segmentu, když bod leží blízko vlákna) brání dělení nulou. U <b>více listů</b> plníš stejnou smyčkou i mimodiagonální bloky mezi listy — rotor se řeší celý najednou.</p>
+
+  <!-- ===================== INTEGRACE WAKE ===================== -->
+  <p class="kicker">02 — Integrace úplavu</p>
+  <h2>Šroubovice → sečná řada segmentů</h2>
+  <p>Volné vlákno je hladká šroubovice, ale Biot–Savart umí jen <b>rovné úsečky</b>. Wake proto <b>rozsekáš na `Nw` krátkých segmentů</b> po úhlu úplavu `ψ` a sečteš je. To je vlastně numerická integrace křivkového integrálu.</p>
+  <div class="eq">v_wake = Σ<span class="c">k=0..Nw</span>  <span class="f">segment_vel</span>(p, x(ψ_k), x(ψ_{k+1}), Γ)</div>
+
+  <div class="code"><span class="c"># bod na šroubovici pro radius r, věk ψ (u vrtule):</span>
+<span class="k">def</span> <span class="f">wake_point</span>(r, psi, phase):
+    th = phase - psi                     <span class="c"># list se otáčel</span>
+    z  = (J*R/pi) * psi                  <span class="c"># axiální posuv (rozteč ~ advance ratio)</span>
+    <span class="k">return</span> [r*<span class="f">cos</span>(th), r*<span class="f">sin</span>(th), z]
+
+<span class="c"># diskretizace jednoho volného vlákna:</span>
+psi = linspace(<span class="n">0</span>, psi_max, Nw+<span class="n">1</span>)     <span class="c"># psi_max ~ 4–8 π (délka úseku, co bereš)</span>
+pts = [<span class="f">wake_point</span>(r, p, phase) <span class="k">for</span> p <span class="k">in</span> psi]</div>
+
+  <style>
+    .pv1-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 16px;
+      border-bottom:1px solid var(--line-soft);font-family:var(--mono);font-size:11.5px;
+      color:var(--txt-faint);letter-spacing:.06em}
+    .pv1-head b{color:var(--cyan);font-weight:400}
+    .pv1-ctrl{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;padding:13px 16px;
+      border-top:1px solid var(--line-soft);font-family:var(--mono);font-size:12px}
+    .pv1-ctrl .grp{display:flex;flex-direction:column;gap:6px;min-width:160px;flex:1}
+    .pv1-ctrl label{color:var(--txt-dim);letter-spacing:.08em;display:flex;justify-content:space-between;gap:10px}
+    .pv1-ctrl output{color:var(--cyan);font-variant-numeric:tabular-nums}
+    .pv1-ctrl input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;
+      border-radius:3px;background:#20303f;cursor:pointer}
+    .pv1-ctrl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;
+      border-radius:50%;background:#0b131e;border:2px solid var(--cyan);box-shadow:0 0 8px -2px var(--cyan);cursor:pointer}
+    .pv1-ctrl input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;
+      background:#0b131e;border:2px solid var(--cyan);cursor:pointer}
+    .pv1-ctrl input[type=range]:focus-visible{outline:2px solid var(--amber);outline-offset:4px}
+    .pv1-tog{font-family:var(--mono);font-size:11.5px;color:var(--txt-dim);background:#0c1420;
+      border:1px solid var(--line-soft);border-radius:20px;padding:7px 13px;cursor:pointer;
+      display:inline-flex;align-items:center;gap:8px}
+    .pv1-tog .led{width:8px;height:8px;border-radius:50%;background:#2a3a4c;transition:.15s}
+    .pv1-tog[aria-pressed=true]{color:var(--txt);border-color:#2c4256}
+    .pv1-tog[aria-pressed=true] .led{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+    .pv1-tog:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+    #pv1c{display:block;width:100%;height:400px;background:linear-gradient(180deg,#0e1826,#0b131e)}
+  </style>
+
+  <figure>
+    <div class="pv1-head">
+      <span><b>◆</b> JEDEN PANEL — podkovový vír + integrace úplavu</span>
+      <span id="pv1hud">Nw 12 · segmentů 24</span>
+    </div>
+    <canvas id="pv1c" aria-label="3D detail jednoho panelu: vázaný vír a dvě volné víry spirálující do úplavu, diskretizované na segmenty"></canvas>
+    <div class="pv1-ctrl">
+      <div class="grp">
+        <label for="pv1n">segmenty na vlákno Nw <output id="pv1no">12</output></label>
+        <input id="pv1n" type="range" min="2" max="40" step="1" value="12">
+      </div>
+      <div class="grp">
+        <label for="pv1j">rozteč spirály (J) <output id="pv1jo">0.60</output></label>
+        <input id="pv1j" type="range" min="0.2" max="1.2" step="0.01" value="0.6">
+      </div>
+      <button class="pv1-tog" id="pv1s" aria-pressed="true"><span class="led"></span>hladká spirála</button>
+    </div>
+    <figcaption><b>Vázaný vír</b> (jantarový, ¼ hloubky) nese Γ; z jeho konců odcházejí <b>dvě volné víry</b> (azurové) a spirálují do úplavu. Hladkou spirálu Biot–Savart nezná — <b>integrujeme</b> ji jako sečnou řadu Nw segmentů (tečky = integrační uzly). Táhni Nw: lomená čára se stahuje k hladké křivce.</figcaption>
+  </figure>
+
+  <script>
+  (() => {
+    const cv = document.getElementById('pv1c');
+    const ctx = cv.getContext('2d');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const st = { Nw: 12, J: 0.6, smooth: true, az: 0.62 };
+
+    // --- geometry (axis = z, panel at azimuth 0 in the z=0 plane) ---
+    const R = 1.0, r_in = 0.58, r_out = 0.92, c = 0.26;
+    const psiMax = 3.0 * Math.PI;
+    const EL = -18 * Math.PI / 180, cosE = Math.cos(EL), sinE = Math.sin(EL);
+
+    const boundA = [r_in, 0, 0], boundB = [r_out, 0, 0];
+    const cp = [0.5 * (r_in + r_out), -0.5 * c, 0];   // control point, 3/4 chord
+    const quad = [[r_in, 0.25*c, 0], [r_out, 0.25*c, 0], [r_out, -0.75*c, 0], [r_in, -0.75*c, 0]];
+
+    function helix(r_e, psi) {
+      const pitch = st.J * R / Math.PI;
+      return [r_e * Math.cos(psi), -r_e * Math.sin(psi), -pitch * psi];
+    }
+    function smoothPts(r_e, n) {
+      const a = [];
+      for (let i = 0; i <= n; i++) a.push(helix(r_e, psiMax * i / n));
+      return a;
+    }
+
+    // raw projection (rotate about axis by az, then tilt); no scale/offset
+    function raw(p) {
+      const cosA = Math.cos(st.az), sinA = Math.sin(st.az);
+      const x1 = p[0] * cosA + p[2] * sinA;
+      const z1 = -p[0] * sinA + p[2] * cosA;
+      const y2 = p[1] * cosE - z1 * sinE;
+      return [x1, y2];
+    }
+    let W = 0, H = 0, S = 1, cx = 0, cy = 0;
+    function P(p) { const r = raw(p); return [cx + r[0] * S, cy - r[1] * S]; }
+
+    function fit() {
+      // collect representative points and fit the view to them
+      const pts = [boundA, boundB, cp, ...quad];
+      for (const re of [r_in, r_out]) for (const q of smoothPts(re, 40)) pts.push(q);
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const p of pts) { const r = raw(p); x0 = Math.min(x0, r[0]); x1 = Math.max(x1, r[0]); y0 = Math.min(y0, r[1]); y1 = Math.max(y1, r[1]); }
+      const m = 46, bw = (x1 - x0) || 1, bh = (y1 - y0) || 1;
+      S = Math.min((W - 2 * m) / bw, (H - 2 * m) / bh);
+      cx = m + (W - 2 * m - bw * S) / 2 - x0 * S;
+      cy = m + (H - 2 * m - bh * S) / 2 + y1 * S;
+    }
+
+    function resize() {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      const rc = cv.getBoundingClientRect();
+      W = rc.width; H = rc.height;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function line(a, b, style, w) {
+      const A = P(a), B = P(b);
+      ctx.strokeStyle = style; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+    }
+    function dot(p, r, fill) {
+      const A = P(p); ctx.fillStyle = fill;
+      ctx.beginPath(); ctx.arc(A[0], A[1], r, 0, 2 * Math.PI); ctx.fill();
+    }
+    function label(p, txt, color, dx, dy) {
+      const A = P(p); ctx.fillStyle = color;
+      ctx.font = '12px ui-monospace,Menlo,monospace';
+      ctx.fillText(txt, A[0] + dx, A[1] + dy);
+    }
+
+    function draw() {
+      fit();
+      ctx.clearRect(0, 0, W, H);
+
+      // axis of rotation + disk hint
+      line([0,0,0], [0,0,-st.J*R/Math.PI*psiMax], 'rgba(129,149,173,0.22)', 1);
+      ctx.setLineDash([2,5]); line([0,0,0.15], [0,0,-0.1], 'rgba(129,149,173,0.3)', 1); ctx.setLineDash([]);
+      label([0,0,0], 'osa', 'rgba(129,149,173,0.55)', -26, -6);
+
+      // free vortices: smooth reference + discretized integration
+      for (const re of [r_in, r_out]) {
+        if (st.smooth) {
+          const sm = smoothPts(re, 160);
+          ctx.strokeStyle = 'rgba(56,214,208,0.22)'; ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let i = 0; i < sm.length; i++) { const A = P(sm[i]); i ? ctx.lineTo(A[0], A[1]) : ctx.moveTo(A[0], A[1]); }
+          ctx.stroke();
+        }
+        // discretized polyline (the integrated wake)
+        const dsc = smoothPts(re, st.Nw);
+        for (let i = 0; i + 1 < dsc.length; i++) line(dsc[i], dsc[i+1], 'rgba(56,214,208,0.9)', 1.6);
+        for (let i = 0; i < dsc.length; i++) dot(dsc[i], 2.3, '#38D6D0');  // integration nodes
+      }
+      label(helix(r_out, psiMax*0.62), 'volné víry', '#38D6D0', 8, 2);
+      label(helix(r_in, psiMax*0.28), '∫ segmenty', 'rgba(56,214,208,0.75)', 8, 0);
+
+      // panel quad (faint)
+      ctx.strokeStyle = 'rgba(246,169,59,0.32)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < quad.length; i++) { const A = P(quad[i]); i ? ctx.lineTo(A[0], A[1]) : ctx.moveTo(A[0], A[1]); }
+      ctx.closePath(); ctx.stroke();
+
+      // bound vortex (bright) + arrow + Gamma
+      ctx.shadowColor = 'rgba(246,169,59,0.6)'; ctx.shadowBlur = 8;
+      line(boundA, boundB, 'rgba(246,169,59,0.98)', 2.8);
+      ctx.shadowBlur = 0;
+      // arrowhead along B->A midpoint
+      const mA = P(boundA), mB = P(boundB);
+      const mx = (mA[0]+mB[0])/2, my = (mA[1]+mB[1])/2;
+      let ang = Math.atan2(mA[1]-mB[1], mA[0]-mB[0]);
+      ctx.fillStyle = '#F6A93B'; ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(mx - 9*Math.cos(ang-0.4), my - 9*Math.sin(ang-0.4));
+      ctx.lineTo(mx - 9*Math.cos(ang+0.4), my - 9*Math.sin(ang+0.4));
+      ctx.closePath(); ctx.fill();
+      dot(boundA, 3, '#F6A93B'); dot(boundB, 3, '#F6A93B');
+      label(boundB, 'vázaný vír  Γ', '#F6A93B', 10, -8);
+
+      // control point (3/4 chord)
+      const C = P(cp);
+      ctx.strokeStyle = '#8fe9ff'; ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(C[0]-4, C[1]); ctx.lineTo(C[0]+4, C[1]);
+      ctx.moveTo(C[0], C[1]-4); ctx.lineTo(C[0], C[1]+4); ctx.stroke();
+      label(cp, 'kontrolní bod ¾', '#8fe9ff', 8, 12);
+    }
+
+    function frame() {
+      if (!reduce) st.az += 0.0022;
+      draw();
+      requestAnimationFrame(frame);
+    }
+
+    const bind = (id, fn) => { const el = document.getElementById(id); el.addEventListener('input', () => fn(el)); };
+    bind('pv1n', el => { st.Nw = +el.value; document.getElementById('pv1no').textContent = st.Nw;
+      document.getElementById('pv1hud').textContent = `Nw ${st.Nw} · segmentů ${2*st.Nw}`; });
+    bind('pv1j', el => { st.J = +el.value; document.getElementById('pv1jo').textContent = st.J.toFixed(2); });
+    document.getElementById('pv1s').addEventListener('click', e => {
+      st.smooth = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+      e.currentTarget.setAttribute('aria-pressed', st.smooth);
+    });
+
+    addEventListener('resize', () => { resize(); });
+    resize();
+    if (reduce) draw(); else requestAnimationFrame(frame);
+  })();
+  </script>
+
+  <h3>Kompromisy diskretizace</h3>
+  <table class="cmp">
+    <thead><tr><th>parametr</th><th>málo</th><th>hodně</th></tr></thead>
+    <tbody>
+      <tr><th>krok Δψ (jemnost)</th><td class="a">rychlé, hrubá indukce</td><td class="b">přesné, dražší</td></tr>
+      <tr><th>ψ_max (délka wake)</th><td class="a">uřízne blízký úplav</td><td class="b">zachytí i vzdálený vliv</td></tr>
+      <tr><th>near vs far wake</th><td class="a" colspan="2">blízko jemně, daleko hrubě / nahraď polo-nekonečným vírem</td></tr>
+    </tbody>
+  </table>
+  <p>Blízký úplav (první ~1–2 otáčky) dominuje indukci, dělej ho jemně. Vzdálený zbytek buď zhrubni, nebo ho ukonči <b>polo-nekonečným rovným vírem</b> ve směru osy — ať integrál nekrvácí energii donekonečna.</p>
+
+  <!-- ===================== INTEGRACE SIL ===================== -->
+  <p class="kicker">03 — Integrace sil</p>
+  <h2>Z Γ na tah — Kutta–Joukowski po rozpětí</h2>
+  <p>Po vyřešení `Γ` spočteš sílu na <b>každém vázaném segmentu</b> a sečteš přes rozpětí a listy. To je druhá integrace — teď součtem přes radiální panely (obdélníkové/lichoběžníkové pravidlo).</p>
+
+  <div class="code"><span class="c"># lokální rychlost v místě vázaného víru = náběžný proud + indukce OD VŠECH vírů</span>
+<span class="k">for</span> každý vázaný segment s (radius r, délka dl):
+    W = V_inf + <span class="f">cross</span>(Omega, r_vec) + <span class="f">induced_vel</span>(s.mid, all_gammas)
+    dF = rho * Gamma[s] * <span class="f">cross</span>(W, dl_vec)      <span class="c"># Kutta–Joukowski (vektor)</span>
+    dT += dF.axial                                  <span class="c"># složka podél osy = tah</span>
+    dQ += r * dF.tangential                         <span class="c"># × rameno = moment</span>
+
+T = B * sum(dT);   Q = B * sum(dQ);   P = Omega * Q</div>
+
+  <p>Ekvivalentně v proužkovém pohledu (a sem vstoupí <b>viskózní odpor</b> ze 2D poláry + PG korekce na místní Mach — bez rázů):</p>
+  <div class="eq">dT = dL·cosφ − dD·sinφ<span class="c">     </span>dQ = r·(dL·sinφ + dD·cosφ)<span class="c">     </span>dL = ρ·W·Γ·dl</div>
+  <div class="eq">CT = T/(ρ n²D⁴)<span class="c">   </span>CP = P/(ρ n³D⁵)<span class="c">   </span>η = J·CT/CP</div>
+
+  <!-- ===================== WAKE ===================== -->
+  <p class="kicker">04 — Model úplavu</p>
+  <h2>Předepsaný vs. volný wake</h2>
+
+  <figure>
+    <svg viewBox="0 0 760 260" role="img" aria-label="Předepsaná rigidní šroubovice vs. volný relaxovaný úplav">
+      <defs>
+        <marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#5C6E86"/>
+        </marker>
+      </defs>
+      <!-- axis -->
+      <line x1="60" y1="130" x2="710" y2="130" stroke="#2c4256" stroke-width="1" stroke-dasharray="4 5"/>
+      <text x="712" y="134" fill="#5C6E86" font-family="monospace" font-size="11">osa</text>
+      <!-- prescribed: clean helix (top) -->
+      <path fill="none" stroke="#38D6D0" stroke-width="2"
+        d="M90,90 Q140,60 190,90 T290,90 T390,90 T490,90 T590,90 T690,90"/>
+      <text x="90" y="46" fill="#38D6D0" font-family="monospace" font-size="12.5">předepsaný — rigidní šroubovice (rozteč z J)</text>
+      <!-- markers of segment breaks -->
+      <g fill="#38D6D0">
+        <circle cx="90" cy="90" r="2.4"/><circle cx="190" cy="90" r="2.4"/>
+        <circle cx="290" cy="90" r="2.4"/><circle cx="390" cy="90" r="2.4"/>
+        <circle cx="490" cy="90" r="2.4"/><circle cx="590" cy="90" r="2.4"/>
+      </g>
+      <!-- free: contracting + varying pitch (bottom) -->
+      <path fill="none" stroke="#F6A93B" stroke-width="2"
+        d="M90,170 Q136,150 182,168 T272,172 T360,176 T452,178 T548,179 T648,180"/>
+      <text x="90" y="212" fill="#F6A93B" font-family="monospace" font-size="12.5">volný — kontrakce + roll-up, rozteč z indukce</text>
+      <!-- contraction guide -->
+      <line x1="640" y1="150" x2="640" y2="180" stroke="#5C6E86" stroke-width="1" marker-end="url(#ah)"/>
+      <text x="600" y="146" fill="#5C6E86" font-family="monospace" font-size="10.5">kontrakce</text>
+    </svg>
+    <figcaption><b>Dva režimy úplavu.</b> Předepsaný = tvar dán geometrií a J, levné a stabilní. Volný = tvar plyne z vlastní indukce, dražší iterace, ale fyzikální.</figcaption>
+  </figure>
+
+  <table class="cmp">
+    <thead><tr><th></th><th>předepsaný (prescribed)</th><th>volný (free / relaxed)</th></tr></thead>
+    <tbody>
+      <tr><th>tvar šroubovice</th><td class="a">pevný, rozteč z J</td><td class="b">plyne z indukovaných rychlostí</td></tr>
+      <tr><th>výpočet</th><td class="a">jednou vyřešíš A·Γ=b</td><td class="b">iterace: Γ → posun wake → nová Γ …</td></tr>
+      <tr><th>cena</th><td class="a">levné, stabilní</td><td class="b">drahé, může oscilovat</td></tr>
+      <tr><th>zachytí</th><td class="a">návrhový bod</td><td class="b">kontrakci, roll-up, tip vír</td></tr>
+      <tr><th>kdy</th><td class="a">rychlý návrh, bez rázů</td><td class="b">přesný off-design, blízká tělesa</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Iterace volného úplavu</h3>
+  <div class="code"><span class="k">for</span> it <span class="k">in</span> range(max_iter):
+    Gamma = <span class="f">solve</span>(A, b)                <span class="c"># 1. cirkulace na aktuálním tvaru wake</span>
+    <span class="k">for</span> každý uzel wake:
+        v = <span class="f">induced_vel</span>(node, Gamma) + V_inf + rotace
+        node += v * dt                     <span class="c"># 2. konvekce uzlu volnou rychlostí</span>
+    <span class="f">rebuild</span>(A)                          <span class="c"># 3. geometrie se změnila → přepočti A</span>
+    <span class="k">if</span> |ΔGamma| &lt; tol: <span class="k">break</span></div>
+  <p class="callout"><b>Proč zrovna šroubovice:</b> každý bod úplavu unáší axiální rychlost `≈V∞` a zároveň rotace `Ω` → dráha je šroubovice s roztečí danou advance ratiem `J`. Předepsaný model tuhle geometrii prostě vezme jako danou; volný ji nechá vyplynout z Biot–Savarta samotného úplavu (proto ta kontrakce a svinutí špičkového víru).</p>
+
+  <footer>
+    <span>PROPELLER · VLM · ŘEŠIČ</span>
+    <span><a href="/theory.html">← teorie</a> &nbsp;·&nbsp; <a href="/">vizualizace →</a></span>
+  </footer>
+
+</div>
+</div>
+</body>
+</html>
